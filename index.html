@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" data-nav="edge" data-way="none" data-motion="lift">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Uncut</title>
+  </head>
+  <body>
+    <a class="skip" href="#contents">Skip to contents</a>
+    <p class="vh" id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+    <button class="edge edge-prev" id="prev" type="button" hidden><span>Cover</span></button>
+    <button class="edge edge-next" id="next" type="button"><span>Contents</span></button>
+    <nav class="thumb" id="thumb" aria-label="Sections">
+      <a class="t-contents" href="#contents" data-section="contents"><span>Contents</span></a>
+      <a class="t-journal" href="#journal" data-section="journal"><span>Journal</span></a>
+      <a class="t-reviews" href="#book" data-section="reviews"><span>Reviews</span></a>
+      <a class="t-year" href="#year" data-section="year"><span>Year</span></a>
+      <a class="t-work" href="#tally" data-section="work"><span>Work</span></a>
+      <a class="t-colophon" href="#colophon" data-section="colophon"><span>Colophon</span></a>
+    </nav>
+    <div class="deck" id="deck" tabindex="0" role="region" aria-label="Magazine pages"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
