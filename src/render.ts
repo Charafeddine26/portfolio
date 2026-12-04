@@ -1,4 +1,4 @@
-import { mediaUrl } from './load.ts'
+import { mediaUrl } from './media.ts'
 import type { Album, Page } from './pages.ts'
 
 const INK: Record<string, string> = {
@@ -128,7 +128,7 @@ export function renderIssue(deck: HTMLElement, pages: Page[]): void {
   )
 }
 
-function renderPage(page: Page, pages: Page[], index: number): HTMLElement {
+export function renderPage(page: Page, pages: Page[], index: number): HTMLElement {
   if (page.kind === 'cover') return renderCover(page)
   if (page.kind === 'opener') return renderOpener(page)
   if (page.kind === 'reading') return renderReading(page, pages, index)
@@ -329,7 +329,7 @@ function albumNav(items: { album: Album; id: string; folio: string }[]): HTMLEle
 function collectAlbums(pages: Page[]): { album: Album; id: string; folio: string }[] {
   const items: { album: Album; id: string; folio: string }[] = []
   for (const page of pages) {
-    if (page.form !== 'year-list') continue
+    if (page.section !== 'year' || page.form !== 'year-list') continue
     for (const album of page.albums) items.push({ album, id: page.id, folio: page.folio })
   }
   return items
