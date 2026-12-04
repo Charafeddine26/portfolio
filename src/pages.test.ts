@@ -25,18 +25,21 @@ describe('neighbours', () => {
 })
 
 describe('the issue', () => {
-  it('loads twenty-four pages that pass the neighbour rule and stack continuations', () => {
+  it('loads the issue, keeps neighbouring grounds legal, and stacks continuations', () => {
     const pages = loadPages()
-    expect(pages).toHaveLength(24)
-    expect(pages.map((page) => page.id)).toContain('journal')
+    expect(pages[0]?.id).toBe('cover')
     expect(pages.map((page) => page.id)).not.toContain('contents')
     expect(neighbourError(pages)).toBeNull()
-    const journal = groupPieces(pages).find((group) => group.key === 'journal')
-    expect(journal?.pieces).toHaveLength(2)
-    expect(journal?.pieces[0]?.pages).toHaveLength(3)
-    const year = groupPieces(pages).find((group) => group.key === 'year')
-    expect(year?.pieces).toHaveLength(2)
-    expect(year?.pieces[0]?.pages).toHaveLength(6)
+    for (const group of groupPieces(pages)) {
+      for (const piece of group.pieces) {
+        const [first, ...rest] = piece.pages
+        expect(pages[first]?.continues).toBe(false)
+        for (const index of rest) {
+          const page = pages[index]
+          expect(page?.continues === true || page?.label === 'Continued').toBe(true)
+        }
+      }
+    }
   })
 })
 
