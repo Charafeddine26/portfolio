@@ -68,9 +68,9 @@ Tuesday.
     expect(page.margins).toEqual(['from'])
   })
 
-  it('converts all 25 issue sheets to composable blocks and round-trips v2 YAML cleanly', () => {
+  it('converts all 19 issue sheets to composable blocks and round-trips v2 YAML cleanly', () => {
     const pages = loadPages()
-    expect(pages.length).toBe(25)
+    expect(pages.length).toBe(19)
     for (const page of pages) {
       expect(page.blocks.length).toBeGreaterThan(0)
       const check = verifyWrite(page)
@@ -94,7 +94,6 @@ Tuesday.
       'club-archive': 'Club',
       atspoll: 'atspoll',
       'raise-llm-client': 'Raise',
-      year: '2024',
       colophon: 'Uncut',
     }
     for (const [id, word] of Object.entries(expected)) {

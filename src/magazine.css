@@ -1636,7 +1636,7 @@ html[data-nav="edge"] .thumb {
   a { color: LinkText; }
 }
 
-/* ---------- year-crate: 2026 countdown ---------- */
+/* ---------- year-crate: the countdown ---------- */
 
 body.is-record .edge,
 body.is-record .thumb {
@@ -1646,8 +1646,6 @@ body.is-record .thumb {
 }
 
 .spread.year-crate {
-  background: var(--yellow);
-  color: var(--ink);
   overflow: hidden;
 }
 
@@ -1696,9 +1694,9 @@ body.is-record .thumb {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
   grid-auto-flow: column;
-  grid-template-rows: repeat(10, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 10), minmax(0, 1fr));
   column-gap: 24px;
 }
 
@@ -1772,8 +1770,6 @@ body.is-record .thumb {
 }
 
 .cd.is-tall .cd-ix {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(20, minmax(0, 1fr));
   column-gap: 10px;
 }
 
@@ -1798,9 +1794,6 @@ body.is-record .thumb {
 }
 
 @media (max-width: 700px) {
-  .cd-page-sheet {
-  }
-
   .cd-page-sheet .run {
     margin-bottom: 0.25rem;
     font-size: 0.6875rem;
@@ -1883,6 +1876,10 @@ body.is-record .thumb {
   line-height: 1.5;
 }
 
+.cd-tx.is-short {
+  line-height: 1.28;
+}
+
 .cd-tx p {
   margin: 0 0 0.85em;
 }
@@ -1923,14 +1920,4 @@ body.is-record .thumb {
   text-decoration: underline;
   text-decoration-thickness: 3px;
   text-underline-offset: 8px;
-}
-
-.cd-nav .cd-sm {
-  font-family: var(--gothic);
-  font-weight: 500;
-  font-size: 14px;
-  line-height: 1;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
 }

@@ -19,6 +19,18 @@ const PALETTES: readonly (readonly [string, string, string])[] = [
   ['paper', 'ink', 'red'],
 ]
 
+/** Stand-in sleeves (ground, disc, bar), one per palette, clear of its ground and number. */
+const DRAWN: readonly (readonly [string, string, string])[] = [
+  ['red', 'cream', 'ink'],
+  ['blue', 'cream', 'ink'],
+  ['ink', 'yellow', 'cream'],
+  ['yellow', 'red', 'ink'],
+  ['blue', 'yellow', 'ink'],
+]
+
+/** Notes up to this many characters are set large instead of in columns. */
+const SHORT_NOTE = 260
+
 function cssVar(name: string): string {
   return `var(--${name})`
 }
@@ -88,6 +100,9 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
     const H = window.innerHeight
     const tall = W < 700 || H > W * 1.15
     root.classList.toggle('is-tall', tall)
+    const cols = tall ? 2 : Math.max(1, Math.ceil(items.length / 10))
+    index.style.setProperty('--cols', String(cols))
+    index.style.setProperty('--rows', String(Math.ceil(items.length / cols)))
 
     index.replaceChildren()
     items.forEach((a, i) => {
@@ -127,8 +142,8 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
     return btn
   }
 
-  function makeAllBtn(): HTMLButtonElement {
-    const btn = el('button', { type: 'button', class: 'cd-sm', 'data-go': 'all' }, `All ${items.length}`)
+  function makeCloseBtn(): HTMLButtonElement {
+    const btn = el('button', { type: 'button', 'data-go': 'all', 'aria-label': `Close, back to all ${items.length}` }, 'close')
     btn.addEventListener('click', () => open(-1))
     return btn
   }
@@ -137,6 +152,11 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
   function open(nextIndex: number): void {
     const from = at
     go(nextIndex)
+    // One history entry per visit, so the browser's Back closes the record.
+    if (root.dataset.hydrated === 'true') {
+      if (from < 0 && at >= 0) history.pushState({ record: true }, '')
+      else if (from >= 0 && at < 0 && history.state?.record) history.back()
+    }
     const target = at >= 0 ? viewEl : index.children[from]
     if (target instanceof HTMLElement) target.focus({ preventScroll: true })
   }
@@ -163,7 +183,8 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
     const foot = tall ? 88 : 104
     const ink = cssVar(g[2])
 
-    const I = tall ? Math.min(W, H * 0.5) : Math.min(W * 0.42, H * 0.68)
+    const short = a.note.length > 0 && a.note.length <= SHORT_NOTE
+    const I = tall ? Math.min(W, H * (short ? 0.36 : 0.5)) : Math.min(W * 0.42, H * 0.68)
     const tw = tall ? W - 2 * m : W - I - 2 * m
     const f = tall ? Math.min(W * (two ? 0.62 : 0.9), H * 0.4) : I * (two ? 0.92 : 1.35)
     const np = Math.min(56, tw / 8.2)
@@ -186,12 +207,14 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
     const imgUrl = a.image ? options.resolveImage(a.image) : ''
     const sleeve: HTMLElement = imgUrl
       ? el('img', { alt: '', src: imgUrl, draggable: 'false' })
-      : el('div', { class: 'cd-sleeve', 'aria-hidden': 'true' })
+      : el('div', { class: 'sleeve cd-sleeve', 'aria-hidden': 'true' })
     sleeve.style.left = `${tall ? 0 : W - I}px`
     sleeve.style.top = '0'
     sleeve.style.width = `${tall ? W : I}px`
     sleeve.style.height = `${I}px`
-    if (!imgUrl) sleeve.style.background = ink
+    if (!imgUrl) {
+      DRAWN[at % DRAWN.length]!.forEach((c, i) => sleeve.style.setProperty(`--${'abc'[i]}`, cssVar(c)))
+    }
 
     const h = el('h2', {}, a.title)
     h.style.color = ink
@@ -229,22 +252,39 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
       h.style.fontSize = `${z}px`
     }
 
+    const F = Math.max(17, Math.min(24, W * 0.0145))
+    const gap = 34
+    const ss = sents(a.note)
+    let whole = false
+    if (short) {
+      // A line or two: set it as large as the page allows, leaving a phone room for the number.
+      t.replaceChildren(...makeParagraphs(joinSents(ss)))
+      t.classList.add('is-short')
+      const floor = tall ? lim - H * 0.1 : lim
+      let q = tall ? Math.min(30, W * 0.066) : Math.max(F, Math.min(W * 0.031, H * 0.055))
+      const lo = tall ? 16 : F
+      t.style.fontSize = `${q}px`
+      while (bot(t) > floor && q > lo) {
+        q -= 0.5
+        t.style.fontSize = `${q}px`
+      }
+      whole = bot(t) <= floor
+      if (!whole) t.classList.remove('is-short')
+    }
+
     if (tall) {
-      const av = lim - bot(cr) - 10
+      const av = lim - bot(whole ? t : cr) - 10
       const q = Math.min(f, av / 0.74)
       num.style.fontSize = `${q}px`
       num.style.left = `${W - num.offsetWidth - (two ? -q * 0.02 : q * 0.05)}px`
       num.style.bottom = `${foot - q * 0.06}px`
     }
 
-    const F = Math.max(17, Math.min(24, W * 0.0145))
-    const gap = 34
-    t.style.fontSize = `${F}px`
+    if (!whole) t.style.fontSize = `${F}px`
     R.style.fontSize = `${F}px`
 
-    const ss = sents(a.note)
-    let n = tall ? 0 : ss.length
-    t.style.columns = tw > 520 ? '2' : '1'
+    let n = tall && !whole ? 0 : ss.length
+    t.style.columns = tw > 520 && !whole ? '2' : '1'
     t.style.columnGap = `${gap}px`
 
     const put = (): void => {
@@ -252,7 +292,7 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
     }
     put()
 
-    if (!tall) {
+    if (!tall && !whole) {
       let q = F
       const lo = Math.max(16.5, F * 0.8)
       while (bot(t) > lim && q > lo) {
@@ -265,7 +305,7 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
       n -= 1
       put()
     }
-    if (n && t.offsetHeight < F * 4.4) {
+    if (!whole && n && t.offsetHeight < F * 4.4) {
       n = 0
       put()
     }
@@ -299,6 +339,10 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
       nav.style.gap = `${np * 0.7}px`
       nav.style.color = ink
       sheet.append(nav)
+      for (let s = np; nav.offsetWidth > W - 2 * m && s > 24; s -= 1) {
+        nav.style.fontSize = `${s}px`
+        nav.style.gap = `${s * 0.7}px`
+      }
     }
 
     if (long) {
@@ -311,18 +355,18 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
       })
       const startBtns: HTMLElement[] = []
       if (at > 0) startBtns.push(makeStepBtn('prev', at - 1))
-      startBtns.push(slideBtn, makeAllBtn())
+      startBtns.push(slideBtn, makeCloseBtn())
       addBar(m, startBtns)
 
       const endBtns: HTMLElement[] = []
       if (at < items.length - 1) endBtns.push(makeStepBtn('next', at + 1))
-      endBtns.push(makeAllBtn())
+      endBtns.push(makeCloseBtn())
       addBar(end, endBtns)
     } else {
       const btns: HTMLElement[] = []
       if (at > 0) btns.push(makeStepBtn('prev', at - 1))
       if (at < items.length - 1) btns.push(makeStepBtn('next', at + 1))
-      btns.push(makeAllBtn())
+      btns.push(makeCloseBtn())
       addBar(m, btns)
     }
   }
@@ -337,7 +381,10 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
 
     const relayout = (): void => {
       if (at < 0 || !viewEl) {
+        const held = Array.from(index.children).indexOf(document.activeElement!)
         buildList()
+        const button = index.children[held]
+        if (button instanceof HTMLElement) button.focus({ preventScroll: true })
         return
       }
       // Phones resize whenever the address bar hides: keep the reader's place.
@@ -359,7 +406,7 @@ export function createCountdownElement(options: CountdownOptions): HTMLElement {
       if (at >= 0 && location.hash !== `#${root.closest('.spread')?.id ?? ''}`) go(-1)
     })
     window.addEventListener('popstate', () => {
-      if (at >= 0 && location.hash !== `#${root.closest('.spread')?.id ?? ''}`) go(-1)
+      if (at >= 0) open(-1)
     })
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(relayout).catch(() => undefined)
