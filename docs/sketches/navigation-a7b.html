@@ -1,0 +1,2732 @@
+<!DOCTYPE html>
+<html lang="en" data-nav="edge" data-way="none" data-motion="lift">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Uncut — the Contents tab opens the sheet</title>
+<style>
+  :root {
+    --red: #e10600;
+    --yellow: #ffe14a;
+    --blue: #1a3bff;
+    --green: #0c9a4a;
+    --paper: #f3e2c4;
+    --ink: #16120c;
+    --cream: #fff6e4;
+    --serif: "Bodoni 72", Didot, "Didot LT STD", "Hoefler Text", serif;
+    --gothic: "Avenir Next Condensed", "Avenir Next", Futura, "Century Gothic", sans-serif;
+    --text: "Iowan Old Style", "Hoefler Text", Palatino, "Palatino Linotype", serif;
+    --mincho: "Hiragino Mincho ProN", "Hiragino Mincho Pro", YuMincho, "Hiragino Sans", serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--ink);
+    color: var(--ink);
+  }
+
+  body {
+    overflow: hidden;
+    font-family: var(--text);
+  }
+
+  ::selection { background: var(--red); color: var(--cream); }
+  .cover ::selection,
+  .film ::selection,
+  .redband ::selection { background: var(--yellow); color: var(--ink); }
+
+  a { color: inherit; }
+
+  :where(a, button, h1, h2, .spread):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  .spread:focus-visible { outline-offset: -12px; }
+
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .skip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .skip:focus {
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip-path: none;
+    position: fixed;
+    top: 0.5rem;
+    left: 3.4rem;
+    z-index: 9;
+    background: var(--yellow);
+    color: var(--ink);
+    padding: 0.35rem 0.55rem;
+    font-family: var(--gothic);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .deck {
+    display: flex;
+    height: 100dvh;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    cursor: grab;
+    touch-action: manipulation;
+  }
+
+  .deck::-webkit-scrollbar { display: none; }
+  .deck.is-dragging { cursor: grabbing; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .deck { scroll-behavior: smooth; }
+  }
+
+  .spread {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100dvh;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    overflow-x: clip;
+    overflow-y: auto;
+    background: var(--paper);
+    scrollbar-color: var(--ink) transparent;
+  }
+
+  .cover, .film { scrollbar-color: var(--cream) transparent; }
+
+  .crops {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    color: var(--ink);
+  }
+
+  .crops.cream { color: var(--cream); }
+
+  .crops i {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border: 0 solid currentColor;
+  }
+
+  .crops i:nth-child(1) { top: 8px; left: 8px; border-top-width: 1px; border-left-width: 1px; }
+  .crops i:nth-child(2) { top: 8px; right: 8px; border-top-width: 1px; border-right-width: 1px; }
+  .crops i:nth-child(3) { bottom: 8px; left: 8px; border-bottom-width: 1px; border-left-width: 1px; }
+  .crops i:nth-child(4) { bottom: 8px; right: 8px; border-bottom-width: 1px; border-right-width: 1px; }
+
+  .regs {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    color: var(--ink);
+  }
+
+  .regs i {
+    position: absolute;
+    width: 13px;
+    height: 13px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+  }
+
+  .regs i::before,
+  .regs i::after {
+    content: "";
+    position: absolute;
+    background: currentColor;
+  }
+
+  .regs i::before { left: 50%; top: -4px; bottom: -4px; width: 1px; margin-left: -0.5px; }
+  .regs i::after { top: 50%; left: -4px; right: -4px; height: 1px; margin-top: -0.5px; }
+
+  .regs i:nth-child(1) { top: 16px; left: 62px; }
+  .regs i:nth-child(2) { top: 16px; right: 62px; }
+  .regs i:nth-child(3) { bottom: 16px; left: 62px; }
+  .regs i:nth-child(4) { bottom: 16px; right: 62px; }
+
+  .folio {
+    position: absolute;
+    z-index: 3;
+    right: 4.4rem;
+    bottom: 0.85rem;
+    margin: 0;
+    font-family: var(--gothic);
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .edge {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: 6;
+    width: 46px;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    font-family: var(--gothic);
+    font-size: 0.75rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    background: var(--yellow);
+    color: var(--ink);
+    touch-action: manipulation;
+  }
+
+  .edge span { writing-mode: vertical-rl; }
+  .edge-prev { left: 0; box-shadow: 1px 0 0 var(--ink); }
+  .edge-next { right: 0; box-shadow: -1px 0 0 var(--ink); }
+  .edge:hover { filter: brightness(1.05); }
+  .edge:active { filter: brightness(0.95); }
+  .edge[hidden] { display: none; }
+
+  .cover { background: var(--red); color: var(--cream); overflow: clip; }
+
+  .yellowbar {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 44px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0 4.4rem;
+    background: var(--yellow);
+    color: var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.875rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .yellowbar [lang="ja"] {
+    font-family: var(--mincho);
+    font-size: 1rem;
+    letter-spacing: 0.42em;
+    text-transform: none;
+  }
+
+  .blueband,
+  .redband {
+    position: absolute;
+    z-index: 2;
+    top: 44px;
+    right: 46px;
+    bottom: 0;
+    width: max(88px, 14vw);
+    background: var(--blue);
+    color: var(--cream);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .redband { background: var(--red); }
+
+  .blueband p,
+  .redband p {
+    margin: 0;
+    writing-mode: vertical-rl;
+    font-family: var(--gothic);
+    font-size: 0.875rem;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+  }
+
+  .word {
+    position: absolute;
+    z-index: 1;
+    left: -0.06em;
+    bottom: 6vh;
+    margin: 0;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-synthesis: none;
+    font-size: 46vh;
+    line-height: 0.72;
+    letter-spacing: -0.045em;
+    text-transform: uppercase;
+    color: var(--cream);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .stamp {
+    position: absolute;
+    z-index: 3;
+    left: 1.5rem;
+    top: 5.2rem;
+    margin: 0;
+    padding: 0.45rem 0.55rem 0.35rem;
+    border: 1.5px solid var(--yellow);
+    outline: 1px solid var(--yellow);
+    outline-offset: 3px;
+    color: var(--yellow);
+    font-family: var(--gothic);
+    font-size: 0.75rem;
+    line-height: 1.25;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-align: center;
+    transform: rotate(-8deg);
+  }
+
+  .mark {
+    display: block;
+    width: 9px;
+    height: 9px;
+    background: var(--red);
+    flex: none;
+  }
+
+  .contents {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    background: var(--paper);
+  }
+
+  .contents-top {
+    position: relative;
+    overflow: hidden;
+    min-height: 0;
+    background: var(--yellow);
+    color: var(--red);
+  }
+
+  .contents-top .ja {
+    position: absolute;
+    top: 1.2rem;
+    left: 4.4rem;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--mincho);
+    font-size: 1.3rem;
+    letter-spacing: 0.35em;
+  }
+
+  .contents-top h2 {
+    position: absolute;
+    left: -0.04em;
+    bottom: -0.12em;
+    margin: 0;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-synthesis: none;
+    font-size: 32vh;
+    line-height: 0.78;
+    letter-spacing: -0.04em;
+    text-transform: uppercase;
+  }
+
+  .contents .folio {
+    top: 1.15rem;
+    bottom: auto;
+    color: var(--ink);
+  }
+
+  .foot { background: var(--paper); border-top: 10px solid var(--red); }
+
+  .index {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem 1.4rem;
+    padding: 0.85rem 4.2rem 0.7rem;
+    font-family: var(--gothic);
+  }
+
+  .lab {
+    margin: 0 0 0.35rem;
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--red);
+  }
+
+  .index a,
+  .register a,
+  .backlist a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    min-height: 1.6rem;
+    padding: 0.2rem 0;
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 0.875rem;
+    letter-spacing: 0.01em;
+    touch-action: manipulation;
+  }
+
+  .index a:hover .name,
+  .index a:focus-visible .name,
+  .register a:hover .name,
+  .register a:focus-visible .name,
+  .backlist a:hover .name,
+  .backlist a:focus-visible .name {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .n, .pg {
+    flex: none;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .name { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 4.5rem); }
+  .dots {
+    flex: 1;
+    border-bottom: 1px dotted var(--ink);
+    transform: translateY(-0.25em);
+    min-width: 0.4rem;
+  }
+
+  .tease {
+    margin: 0.15rem 0 0;
+    max-width: 26ch;
+    font-family: var(--text);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+
+  .register {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 1.4rem;
+    padding: 0.35rem 4.2rem 1.15rem;
+    border-top: 1px solid var(--ink);
+    font-family: var(--gothic);
+  }
+
+  .register .lab { grid-column: 1 / -1; margin: 0.45rem 0 0.15rem; }
+
+  .register a {
+    font-size: 0.6875rem;
+    letter-spacing: 0.03em;
+    min-height: 1.5rem;
+  }
+
+  .sheet { padding: 1.4rem 4.6rem 2.4rem 4.4rem; }
+
+  .run {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0 0 1.2rem;
+    font-family: var(--gothic);
+    font-size: 0.8125rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .run [lang="ja"] {
+    font-family: var(--mincho);
+    letter-spacing: 0.32em;
+    text-transform: none;
+    font-size: 0.9375rem;
+  }
+
+  .kicker {
+    margin: 0 0 0.35rem;
+    font-family: var(--gothic);
+    font-size: 0.8125rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .sheet h2 {
+    margin: 0 0 0.8rem;
+    max-width: 12ch;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-synthesis: none;
+    font-size: clamp(3rem, 7vw, 5.4rem);
+    line-height: 0.88;
+    letter-spacing: -0.03em;
+  }
+
+  .prose {
+    margin: 0;
+    max-width: 40ch;
+    font-size: 1.125rem;
+    line-height: 1.5;
+    text-wrap: pretty;
+    cursor: auto;
+  }
+
+  .reading .prose::first-letter {
+    float: left;
+    font-family: var(--serif);
+    font-size: 3.5rem;
+    line-height: 0.75;
+    padding: 0.06em 0.08em 0 0;
+    color: var(--red);
+  }
+
+  .end {
+    display: inline-block;
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-left: 0.4rem;
+    background: var(--red);
+    vertical-align: 0.12em;
+  }
+
+  .opener { background: var(--green); color: var(--ink); overflow: clip; }
+
+  .opener .word {
+    color: var(--ink);
+    font-size: 64vh;
+    bottom: 4vh;
+  }
+
+  .plate {
+    position: absolute;
+    z-index: 3;
+    top: 44px;
+    left: 46px;
+    width: min(28ch, 42vw);
+    margin: 0;
+    padding: 1rem 1rem 1.15rem 1.5rem;
+    background: var(--yellow);
+    color: var(--ink);
+  }
+
+  .plate p { margin: 0; }
+
+  .plate .meta {
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    line-height: 1.45;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .plate-title {
+    margin-top: 0.45rem;
+    font-family: var(--serif);
+    font-size: 1.7rem;
+    font-weight: 400;
+    font-synthesis: none;
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+  }
+
+  .plate .aside {
+    margin-top: 0.5rem;
+    max-width: 24ch;
+    font-family: var(--text);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+
+  .opener .folio {
+    left: auto;
+    right: 46px;
+    width: max(88px, 14vw);
+    bottom: 0.9rem;
+    z-index: 5;
+    padding: 0;
+    background: transparent;
+    color: var(--cream);
+    text-align: center;
+  }
+
+  .greenband {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 46px;
+    width: 22px;
+    background: var(--green);
+  }
+
+  .reading .sheet {
+    padding-left: 6.2rem;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .reading .read { flex: 1; }
+  .reading h2 { color: var(--red); }
+
+  .read {
+    display: grid;
+    grid-template-columns: minmax(0, 40ch) minmax(9rem, 14rem);
+    column-gap: clamp(1.2rem, 3vw, 2.4rem);
+    align-items: stretch;
+  }
+
+  .marginalia {
+    margin: 0;
+    padding: 0.15rem 0 0 0.85rem;
+    border-left: 1px solid var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    line-height: 1.5;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .marginalia p { margin: 0 0 0.45rem; }
+
+  .album { background: var(--yellow); }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(11rem, 16rem);
+    gap: 1.6rem;
+    align-items: end;
+    margin-top: 0.4rem;
+  }
+
+  .facts {
+    margin: 0;
+    padding: 0.9rem 0.95rem 0.4rem;
+    background: var(--red);
+    color: var(--cream);
+  }
+
+  .facts div { margin-bottom: 0.75rem; }
+
+  .facts dt {
+    margin: 0;
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .facts dd {
+    margin: 0.12rem 0 0;
+    font-family: var(--serif);
+    font-size: 1.35rem;
+    line-height: 1.05;
+  }
+
+  .film { background: var(--blue); color: var(--cream); }
+  .film h2 { color: var(--yellow); }
+  .film .facts { background: var(--yellow); color: var(--ink); }
+  .year { background: var(--paper); }
+
+  .yearbar {
+    margin: 0 0 0.8rem;
+    padding: 0.45rem 0.7rem;
+    background: var(--yellow);
+    color: var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.875rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .year .prose { margin-bottom: 1rem; max-width: 62ch; }
+
+  .table-wrap {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    container-type: inline-size;
+    scrollbar-color: var(--ink) transparent;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-family: var(--gothic);
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+
+  caption {
+    caption-side: bottom;
+    padding-top: 0.45rem;
+    text-align: left;
+    font-family: var(--gothic);
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  th {
+    padding: 0.4rem 0.7rem 0.4rem 0;
+    font-weight: 500;
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+
+  thead th {
+    background: var(--ink);
+    color: var(--cream);
+    padding: 0.45rem 0.7rem;
+    border-bottom: 0;
+  }
+
+  thead th:first-child { padding-left: 0.45rem; }
+
+  td {
+    padding: 0.48rem 0.7rem 0.48rem 0;
+    border-bottom: 1px solid rgba(22, 18, 12, 0.35);
+    vertical-align: baseline;
+  }
+
+  tbody th {
+    padding: 0.48rem 0.7rem 0.48rem 0;
+    border-bottom: 1px solid rgba(22, 18, 12, 0.35);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+
+  td.num { font-variant-numeric: tabular-nums; width: 2.4rem; padding-left: 0.45rem; }
+
+  .totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 2rem;
+    margin: 0.15rem 0 0;
+    padding-top: 0.45rem;
+    border-top: 3px double var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .totals strong {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    margin-left: 0.55rem;
+  }
+
+  .colophon h2 { max-width: 8ch; }
+  .colophon .mark { margin: 0 0 0.6rem; }
+
+  .swatches {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+    margin: 0.3rem 0 0;
+    padding: 0;
+    border: 1px solid var(--ink);
+  }
+
+  .swatches li {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .swatches li + li { box-shadow: inset 1px 0 0 var(--ink); }
+
+  .swatch { display: block; height: 2.4rem; }
+  .swatch.red { background: var(--red); }
+  .swatch.yellow { background: var(--yellow); }
+  .swatch.blue { background: var(--blue); }
+  .swatch.green { background: var(--green); }
+  .swatch.ink { background: var(--ink); }
+  .swatch.paper { background: var(--paper); }
+
+  .swatches span {
+    display: block;
+    padding: 0.35rem 0.4rem 0.45rem;
+  }
+
+  .imprint-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.2fr);
+    gap: 1.5rem 2rem;
+    margin-top: 1.6rem;
+    align-items: start;
+  }
+
+  .issue-name {
+    margin: 0 0 0.35rem;
+    font-family: var(--serif);
+    font-size: 2rem;
+    font-weight: 400;
+    font-synthesis: none;
+    line-height: 0.9;
+    letter-spacing: -0.03em;
+  }
+
+  .issue p,
+  .faces p { margin: 0; }
+
+  .issue p + p,
+  .faces div + div { margin-top: 0.35rem; }
+
+  .issue,
+  .faces,
+  .backlist {
+    font-family: var(--gothic);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+  }
+
+  .faces { margin: 0; }
+  .faces div { margin: 0; }
+  .faces dt {
+    margin: 0;
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .faces dd { margin: 0.05rem 0 0; font-size: 1rem; letter-spacing: 0.02em; }
+
+  .backlist a { font-size: 0.6875rem; }
+
+  .stamp.ink {
+    position: relative;
+    left: auto;
+    top: auto;
+    display: inline-block;
+    margin-top: 1.3rem;
+    color: var(--red);
+    border-color: var(--red);
+    outline-color: var(--red);
+  }
+
+  @container (width < 40rem) {
+    table, tbody, tr, th, td { display: block; }
+    thead { display: none; }
+    caption { display: block; }
+    tr { padding: 0.45rem 0 0.65rem; border-bottom: 1px solid rgba(22, 18, 12, 0.35); }
+    td, tbody th { border-bottom: 0; padding: 0.12rem 0; }
+    td.num { width: auto; padding-left: 0; }
+    tbody th {
+      font-family: var(--serif);
+      font-size: 1.35rem;
+      font-weight: 400;
+      line-height: 1.05;
+      padding-top: 0.15rem;
+    }
+    td:nth-child(1)::before { content: "No. "; }
+    td:nth-child(3)::before { content: "Title "; }
+    td:nth-child(4)::before { content: "Year "; }
+    td:nth-child(5)::before { content: "Why it stayed "; }
+    td::before {
+      font-family: var(--gothic);
+      font-size: 0.6875rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+  }
+
+  @media (max-width: 800px) {
+    .word { font-size: 28vh; }
+    .opener .word { left: 46px; font-size: min(36vh, 17vw); bottom: 6vh; }
+    .contents-top h2 { font-size: 18vh; }
+    .index, .register { grid-template-columns: 1fr 1fr; padding-inline: 3.4rem; }
+    .split, .read, .imprint-grid { grid-template-columns: 1fr; }
+    .sheet { padding-inline: 3.6rem 3.4rem; }
+    .reading .sheet { padding-left: 4.8rem; }
+    .yellowbar { padding-inline: 3.6rem; font-size: 0.75rem; }
+    .plate { width: min(24ch, calc(100vw - 160px)); padding-left: 0.8rem; }
+    .reading .marginalia { border-left: 0; border-top: 1px solid var(--ink); padding: 0.7rem 0 0; margin-top: 1.1rem; }
+    table { font-size: 0.8125rem; }
+    .reading .folio,
+    .album .folio,
+    .film .folio,
+    .year .folio,
+    .colophon .folio {
+      position: static;
+      margin: 0.4rem 3.4rem 1rem auto;
+      width: fit-content;
+    }
+    .swatches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .swatches li:nth-child(4) { box-shadow: none; }
+  }
+
+  @media (max-height: 720px) {
+    .opener .word { font-size: 48vh; }
+  }
+
+  @media (forced-colors: active) {
+    .spread, .yellowbar, .blueband, .redband, .facts, .yearbar, .greenband, .foot, .contents-top, .plate, .opener .folio, .swatch, thead th {
+      background: Canvas !important;
+      color: CanvasText !important;
+    }
+    .edge, .swatches, .mark, .end, .stamp { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+    .mark, .end, .swatch { forced-color-adjust: none; }
+    a { color: LinkText; }
+  }
+
+  /* ---------- a3: sixteen sheets, two ways to move ---------- */
+  :root { --edge: 46px; --thumb: 0px; }
+  html[data-nav="edge"] { --thumb: 26px; }
+
+  .edge-next { right: var(--thumb); }
+  .blueband, .redband, .opener .folio { right: calc(var(--edge) + var(--thumb)); }
+  .folio { right: calc(4.4rem + var(--thumb)); text-decoration: none; color: inherit; }
+  a.folio:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+  .contents .folio { color: var(--ink); }
+  .sheet { padding-right: calc(4.6rem + var(--thumb)); }
+  .yellowbar { padding-right: calc(4.4rem + var(--thumb)); }
+  .index, .register { padding-right: calc(4.2rem + var(--thumb)); }
+
+  /* A: the fore-edge index */
+  .thumb { display: none; }
+  html[data-nav="edge"] .thumb {
+    position: fixed;
+    z-index: 7;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--thumb);
+    display: flex;
+    flex-direction: column;
+    background: var(--ink);
+  }
+
+  .thumb a {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    text-decoration: none;
+    font-family: var(--gothic);
+    font-size: 0.625rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    box-shadow: inset 1px 0 0 var(--ink), inset 0 -1px 0 var(--ink);
+    touch-action: manipulation;
+  }
+
+  .thumb a span { writing-mode: vertical-rl; }
+  .thumb a:hover span { text-decoration: underline; text-underline-offset: 0.25em; }
+  .thumb a[aria-current] {
+    margin-left: -12px;
+    box-shadow: inset 1px 0 0 var(--ink), inset 0 -1px 0 var(--ink), 0 -1px 0 var(--ink);
+    font-weight: 700;
+  }
+
+  .thumb .t-contents { background: var(--yellow); color: var(--ink); }
+  .thumb .t-journal { background: var(--green); color: var(--ink); }
+  .thumb .t-reviews { background: var(--blue); color: var(--cream); }
+  .thumb .t-year { background: var(--paper); color: var(--ink); }
+  .thumb .t-work { background: var(--red); color: var(--cream); }
+  .thumb .t-colophon { background: var(--ink); color: var(--cream); box-shadow: inset 1px 0 0 var(--cream); }
+
+  /* B: section words in the running head */
+  .heads { display: flex; gap: clamp(0.6rem, 1.8vw, 1.5rem); }
+  .heads a { text-decoration: none; padding: 0.3rem 0; }
+  .heads a:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+  .heads a[aria-current] { font-weight: 700; }
+
+  /* openers and bands in a second color */
+  .opener.blue { background: var(--blue); }
+  .opener.blue .word { color: var(--cream); }
+  .greenband.blue { background: var(--blue); }
+
+  /* continued reading sheets */
+  .conthead {
+    margin: 0 0 1rem;
+    font-family: var(--gothic);
+    font-size: 0.8125rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--red);
+  }
+  .prose + .prose { margin-top: 0.9rem; }
+  .reading .prose + .prose::first-letter,
+  .reading.cont .prose::first-letter {
+    float: none;
+    font: inherit;
+    color: inherit;
+    padding: 0;
+  }
+
+  .book { background: var(--yellow); }
+
+  /* painting: review and plate on one sheet */
+  .painting { background: var(--ink); color: var(--cream); scrollbar-color: var(--cream) transparent; }
+  .painting h2 { color: var(--yellow); }
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 36ch) minmax(0, 1fr);
+    gap: clamp(1.2rem, 3vw, 2.4rem);
+    align-items: end;
+  }
+  .pic { margin: 0; }
+  .pic img {
+    display: block;
+    width: 100%;
+    height: min(58vh, 30rem);
+    object-fit: cover;
+    object-position: 50% 42%;
+  }
+  .pic figcaption,
+  .capline {
+    display: flex;
+    gap: 1rem;
+    margin: 0;
+    padding-top: 0.45rem;
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    line-height: 1.45;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .pic figcaption span:first-child, .capline span:first-child { flex: none; }
+
+  /* the record */
+  .record { background: var(--red); color: var(--cream); scrollbar-color: var(--cream) transparent; }
+  .record h2 { color: var(--yellow); }
+  .rec {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 17rem);
+    gap: 1.6rem;
+    align-items: end;
+  }
+  .sleeve {
+    position: relative;
+    aspect-ratio: 1;
+    max-height: 34vh;
+    background: var(--yellow);
+    overflow: hidden;
+  }
+  .sleeve::before {
+    content: "";
+    position: absolute;
+    left: 12%;
+    bottom: 12%;
+    width: 46%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--blue);
+  }
+  .sleeve::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 16%;
+    width: 9%;
+    background: var(--ink);
+  }
+  .playrow {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin-top: 0.9rem;
+  }
+  .playmark {
+    flex: none;
+    width: 3.6rem;
+    height: 3.6rem;
+    border: 1.5px solid var(--yellow);
+    outline: 1px solid var(--yellow);
+    outline-offset: 3px;
+    background: transparent;
+    color: var(--yellow);
+    font-family: var(--gothic);
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transform: rotate(-6deg);
+    touch-action: manipulation;
+  }
+  .playmark:focus-visible { outline: 2px solid var(--cream); }
+  .trackfacts {
+    margin: 0;
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    line-height: 1.5;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .inkrule {
+    height: 1px;
+    margin-top: 0.8rem;
+    background: rgba(255, 246, 228, 0.45);
+  }
+  .inkrule i {
+    display: block;
+    width: 0;
+    height: 3px;
+    transform: translateY(-1px);
+    background: var(--cream);
+  }
+
+  /* work, filed as a report */
+  .work.green { background: var(--green); }
+  .work.yellow { background: var(--yellow); }
+  .workgrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 1.2rem clamp(1.4rem, 4vw, 3rem);
+    align-items: end;
+  }
+  .say {
+    margin: 0 0 0.7rem;
+    max-width: 22ch;
+    font-family: var(--serif);
+    font-size: clamp(1.35rem, 2.6vw, 2rem);
+    line-height: 1.08;
+    letter-spacing: -0.015em;
+    cursor: auto;
+  }
+  .work h2 { margin-bottom: 0; }
+  .spec {
+    margin: 0;
+    border-top: 3px solid var(--ink);
+    font-family: var(--gothic);
+    cursor: auto;
+  }
+  .spec div {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 0.6rem;
+    padding: 0.42rem 0;
+    border-bottom: 1px solid rgba(22, 18, 12, 0.4);
+  }
+  .spec dt {
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding-top: 0.2em;
+  }
+  .spec dd { margin: 0; font-size: 0.9375rem; line-height: 1.35; }
+  .transcript {
+    margin: 1.2rem 0 0;
+    padding: 0.1rem 0 0.1rem 0.85rem;
+    border-left: 1px solid var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    letter-spacing: 0.05em;
+    white-space: pre-wrap;
+    cursor: auto;
+  }
+  .source {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    max-width: 30rem;
+    margin: 1.2rem 0 0;
+    font-family: var(--gothic);
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .shelf {
+    grid-column: 1 / -1;
+    margin: 0.5rem 0 0;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .shelf b { font-weight: 500; color: var(--red); margin-right: 0.8rem; }
+  .shelf span + span { margin-left: 1.4rem; }
+
+  .credits {
+    font-family: var(--gothic);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+    margin: 0;
+  }
+  .credits dt {
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .credits dd { margin: 0.05rem 0 0.6rem; }
+
+  @media (max-width: 800px) {
+    html[data-nav="edge"] { --thumb: 22px; }
+    .sheet { padding-right: calc(3.4rem + var(--thumb)); }
+    .yellowbar { padding-right: calc(3.6rem + var(--thumb)); }
+    .index, .register { padding-right: calc(3.4rem + var(--thumb)); }
+    .pair, .rec, .workgrid { grid-template-columns: 1fr; }
+    .pic img { height: 34vh; }
+    .sleeve { max-width: 12rem; }
+    .heads { gap: 0.5rem; font-size: 0.6875rem; letter-spacing: 0.08em; }
+    .painting .folio, .record .folio, .work .folio, .book .folio {
+      position: static;
+      display: block;
+      margin: 0.4rem 3.4rem 1rem auto;
+      width: fit-content;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .thumb a, .sleeve, .playmark { background: Canvas !important; color: CanvasText !important; border: 1px solid CanvasText; }
+  }
+
+  /* ---------- a4: the uncut sheet ---------- */
+  .reg {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 13px;
+    height: 13px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+  }
+  .reg::before, .reg::after { content: ""; position: absolute; background: currentColor; }
+  .reg::before { left: 50%; top: -4px; bottom: -4px; width: 1px; margin-left: -0.5px; }
+  .reg::after { top: 50%; left: -4px; right: -4px; height: 1px; margin-top: -0.5px; }
+
+  .press-head, .press-foot, .cap, .grp, .herestamp, .press-space { display: none; }
+
+  :root { --foot: 0px; }
+  .edge, .thumb, .footstrip, .corner { transition: opacity 0.3s, visibility 0.3s; }
+  .is-sheet .edge, .is-sheet .thumb, .is-sheet .footstrip, .is-sheet .corner { opacity: 0; visibility: hidden; pointer-events: none; }
+  .deck, .spread { height: calc(100dvh - var(--foot)); }
+  .edge, html[data-nav="edge"] .thumb { bottom: var(--foot); }
+  .is-sheet .deck { height: 100dvh; }
+  .is-moving .spread { transition: transform 0.82s cubic-bezier(0.7, 0, 0.16, 1); }
+  .is-sheet .grp, .is-sheet .cap, .is-sheet .press-head, .is-sheet .press-foot, .is-sheet .herestamp { opacity: 0; transition: opacity 0.2s; }
+  .is-flat .grp, .is-flat .cap, .is-flat .press-head, .is-flat .press-foot, .is-flat .herestamp { opacity: 1; transition: opacity 0.4s 0.5s; }
+  .is-sheet .deck {
+    display: block;
+    position: relative;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scroll-snap-type: none;
+    scroll-behavior: auto;
+    background: var(--cream);
+    cursor: default;
+  }
+  .is-sheet .spread {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: calc(100dvh - var(--foot));
+    transform-origin: 0 0;
+    overflow: hidden;
+    cursor: pointer;
+    outline: calc(1px / var(--s)) solid var(--ink);
+  }
+  .is-sheet .spread > * { pointer-events: none; }
+  .is-sheet .spread:hover, .is-sheet .spread:focus-visible {
+    outline: calc(3px / var(--s)) solid var(--ink);
+    outline-offset: 0;
+  }
+  .is-sheet .spread.is-here { outline: calc(4px / var(--s)) solid var(--red); }
+  .is-sheet .press-space { display: block; width: 1px; }
+
+  .is-sheet .press-head, .is-sheet .press-foot {
+    display: flex;
+    position: absolute;
+    left: var(--pad);
+    right: var(--pad);
+    align-items: center;
+    gap: 1.2rem;
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .is-sheet .press-head { top: 14px; }
+  .is-sheet .press-head span:first-of-type, .is-sheet .press-foot span:last-of-type { margin-right: auto; }
+  .press-foot .bar { display: flex; border: 1px solid var(--ink); }
+  .press-foot .bar i { display: block; width: 1.5rem; height: 0.7rem; }
+
+  /* a section is a labelled row of the sheet: its name, and how many pieces */
+  .is-sheet .grp {
+    display: flex;
+    position: absolute;
+    flex-direction: column;
+    justify-content: space-between;
+    margin: 0;
+    padding: 0.4rem 0.5rem 0.2rem;
+    box-shadow: inset 0 0 0 1px var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.6875rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    overflow: hidden;
+  }
+  .is-sheet .grp b {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 2.6rem;
+    line-height: 0.9;
+    letter-spacing: -0.03em;
+  }
+  .is-sheet .grp.flat { flex-direction: row; align-items: center; padding: 0 0.5rem; }
+  .is-sheet .grp.flat b { font-size: 1rem; line-height: 1; }
+
+  .is-sheet .cap {
+    display: block;
+    position: absolute;
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.625rem;
+    line-height: 1.3;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+  .is-sheet .cap.is-here { color: var(--red); font-weight: 700; }
+  .is-sheet .herestamp {
+    display: block;
+    position: absolute;
+    z-index: 60;
+    margin: 0;
+    padding: 0.3rem 0.4rem 0.2rem;
+    border: 1.5px solid var(--red);
+    outline: 1px solid var(--red);
+    outline-offset: 2px;
+    background: var(--cream);
+    color: var(--red);
+    font-family: var(--gothic);
+    font-size: 0.625rem;
+    line-height: 1.2;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-align: center;
+    transform: rotate(-8deg);
+    pointer-events: none;
+  }
+
+  /* A: the bottom edge. The page sits on the sheet, and the sheet shows under it. */
+  html[data-way="strip"] { --foot: 30px; }
+  .footstrip {
+    position: fixed;
+    z-index: 8;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--foot);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0 1.1rem;
+    border: 0;
+    border-top: 1px solid var(--ink);
+    background: var(--cream);
+    color: var(--ink);
+    font-family: var(--gothic);
+    font-size: 0.625rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  .fs-row { flex: 1; align-self: stretch; display: flex; justify-content: center; align-items: flex-end; gap: 5px; min-width: 0; }
+  .fs-row i {
+    display: block;
+    flex: 0 1 26px;
+    height: 20px;
+    box-shadow: 0 0 0 1px var(--ink);
+    transform: translateY(9px);
+    transition: transform 0.25s cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  .fs-row i.gap { margin-right: 12px; }
+  .fs-row i.on { transform: translateY(1px); }
+  .footstrip:hover .fs-row i { transform: translateY(5px); }
+  .footstrip:hover .fs-row i.on { transform: translateY(-2px); }
+
+  /* B: the turned corner */
+  .corner {
+    position: fixed;
+    z-index: 6;
+    right: calc(var(--edge) + var(--thumb));
+    bottom: 0;
+    width: 54px;
+    height: 54px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transition: width 0.3s cubic-bezier(0.3, 0, 0.2, 1), height 0.3s cubic-bezier(0.3, 0, 0.2, 1), opacity 0.3s, visibility 0.3s;
+  }
+  .corner:hover, .corner:focus-visible { width: 84px; height: 84px; }
+  .corner svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .corner .under { fill: var(--cream); }
+  .corner .flap { fill: var(--paper); stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: miter; }
+  html[data-way="corner"] .folio { right: calc(4.4rem + var(--thumb) + 3.6rem); }
+  html[data-way="corner"] .opener .folio { right: calc(var(--edge) + var(--thumb)); bottom: 4.2rem; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .is-moving .spread, .fs-row i, .corner { transition: none; }
+  }
+
+  /* ---------- a6: the contents is the sheet ---------- */
+  .cword, .veil { display: none; }
+  .is-sheet .cword {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    margin: 0;
+    overflow: hidden;
+    background: var(--yellow);
+    color: var(--red);
+    pointer-events: none;
+  }
+  .cword > span {
+    position: absolute;
+    left: -0.04em;
+    bottom: -0.14em;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-synthesis: none;
+    line-height: 0.78;
+    letter-spacing: -0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .cword .ja {
+    position: absolute;
+    top: 2.6rem;
+    left: 36px;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--mincho);
+    font-style: normal;
+    font-size: 1.3rem;
+    letter-spacing: 0.35em;
+  }
+  .cword .ja .mark { display: block; width: 0.8rem; height: 0.8rem; background: var(--red); }
+  .is-sheet .press-head { z-index: 3; }
+  .is-sheet .spread[data-section="contents"] { display: none; }
+  .is-sheet .herestamp { display: none !important; }
+  .is-sheet .spread.is-here { outline: calc(1px / var(--s)) solid var(--ink); }
+  .is-sheet .cap.is-here { color: var(--ink); font-weight: 400; }
+  .is-sheet .deck:focus { outline: none; }
+
+  .is-sheet .spread.veil, .veil.spread {
+    display: block;
+    position: fixed;
+    z-index: 100;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: 100dvh;
+    transform: none;
+    outline: none;
+    overflow: hidden;
+    pointer-events: none;
+    cursor: default;
+    
+  }
+  .veil.spread { display: block; }
+  .veil.fading > * { opacity: 0; transition: opacity 0.26s linear; }
+  .veil.fading.still > * { transition: none; }
+  .veil:not(.fading) > * { transition: opacity 0.3s linear; }
+  @media (prefers-reduced-motion: reduce) { .veil { display: none !important; } }
+
+  .veil.fading > *, .veil:not(.fading) > * { transition: none; }
+
+  /* ---------- a long list: a table page, then pages of entries ---------- */
+  .twenty { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.4rem; font-family: var(--gothic); margin-bottom: 0.5rem; }
+  .twenty .backlist a { font-size: 0.8125rem; min-height: 1.45rem; padding: 0.12rem 0; }
+  .year.list.yellow { background: var(--yellow); }
+  .year.list .conthead { color: var(--ink); }
+  .albums { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1rem, 4vh, 2.4rem) 2.4rem; }
+  .alb { display: grid; grid-template-columns: 3.4rem 5.5rem minmax(0, 1fr); gap: 0.9rem; align-items: start; cursor: auto; }
+  .alb p { margin: 0; }
+  .rank { font-family: var(--serif); font-size: 3.2rem; line-height: 0.8; letter-spacing: -0.04em; color: var(--red); }
+  .sleeve { background: var(--a, var(--yellow)); }
+  .sleeve::before { background: var(--b, var(--blue)); }
+  .sleeve::after { background: var(--c, var(--ink)); }
+  .sleeve.sm { width: 5.5rem; max-height: none; box-shadow: 0 0 0 1px var(--ink); }
+  .alb-t { font-family: var(--serif); font-size: 1.35rem; line-height: 1.02; letter-spacing: -0.02em; }
+  .alb-r { margin-top: 0.3rem !important; font-family: var(--gothic); font-size: 0.6875rem; letter-spacing: 0.14em; text-transform: uppercase; }
+  .alb-n { margin-top: 0.45rem !important; font-size: 0.9375rem; line-height: 1.4; max-width: 34ch; }
+  .thumb .t-all { background: var(--cream); color: var(--ink); }
+  @media (max-width: 800px) {
+    .twenty, .albums { grid-template-columns: 1fr; }
+    .alb { grid-template-columns: 2.6rem 4rem minmax(0, 1fr); }
+    .sleeve.sm { width: 4rem; }
+    .rank { font-size: 2.4rem; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<p class="vh" id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+
+<button class="edge edge-prev" id="prev" type="button" hidden><span>Cover</span></button>
+<button class="edge edge-next" id="next" type="button"><span>Contents</span></button>
+
+<nav class="thumb" id="thumb" aria-label="Sections">
+  <a class="t-contents" href="#contents" data-section="contents"><span>Contents</span></a>
+  <a class="t-journal" href="#journal" data-section="journal"><span>Journal</span></a>
+  <a class="t-reviews" href="#book" data-section="reviews"><span>Reviews</span></a>
+  <a class="t-year" href="#year" data-section="year"><span>Year</span></a>
+  <a class="t-work" href="#tally" data-section="work"><span>Work</span></a>
+  <a class="t-colophon" href="#colophon" data-section="colophon"><span>Colophon</span></a>
+</nav>
+
+<div class="deck" id="deck" tabindex="0" role="region" aria-label="Magazine pages">
+  <p class="press-head"><i class="reg" aria-hidden="true"></i><span>Uncut · Vol. IV · December 2026</span><span>Press sheet 1 of 1 · 24 pages · printed one side</span><i class="reg" aria-hidden="true"></i></p>
+
+  <section class="spread cover" id="cover" role="group" aria-roledescription="page" data-label="Cover" data-section="cover" data-ground="red" data-ink="cream">
+    <div class="crops cream" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <header class="yellowbar">
+      <span>Vol. IV</span>
+      <span data-head><span lang="ja">手帖</span></span>
+      <span>2026</span>
+    </header>
+    <div class="blueband">
+      <p>Journal · Reviews · The year · Work</p>
+    </div>
+    <h1 class="word">Uncut</h1>
+    <p class="stamp">Reading<br>room<br>3 Dec 26<br>Uncut</p>
+    <p class="folio">01</p>
+  </section>
+
+  <section class="spread contents" id="contents" role="group" aria-roledescription="page" data-label="Contents" data-section="contents" data-ground="yellow" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="contents-top">
+      <p class="ja"><i class="mark" aria-hidden="true"></i><span lang="ja">目次</span></p>
+      <h2>Contents</h2>
+    </div>
+    <div class="foot">
+      <nav class="index" aria-label="Contents">
+        <div>
+          <p class="lab">Journal</p>
+          <a href="#journal"><span class="n">01</span><span class="name">The long version</span><span class="dots" aria-hidden="true"></span><span class="pg">03</span></a>
+          <a href="#journal-2"><span class="n">·</span><span class="name">Continued</span><span class="dots" aria-hidden="true"></span><span class="pg">04</span></a>
+          <a href="#journal-3"><span class="n">·</span><span class="name">Continued</span><span class="dots" aria-hidden="true"></span><span class="pg">05</span></a>
+          <a href="#slow"><span class="n">02</span><span class="name">A slow build</span><span class="dots" aria-hidden="true"></span><span class="pg">06</span></a>
+          <a href="#slow-2"><span class="n">·</span><span class="name">Continued</span><span class="dots" aria-hidden="true"></span><span class="pg">07</span></a>
+        </div>
+        <div>
+          <p class="lab">Reviews</p>
+          <a href="#book"><span class="n">03</span><span class="name">The Rings of Saturn, on foot</span><span class="dots" aria-hidden="true"></span><span class="pg">08</span></a>
+          <a href="#film"><span class="n">04</span><span class="name">Ran, the third viewing</span><span class="dots" aria-hidden="true"></span><span class="pg">09</span></a>
+          <a href="#painting"><span class="n">05</span><span class="name">The Sea of Ice, from the bench</span><span class="dots" aria-hidden="true"></span><span class="pg">10</span></a>
+        </div>
+        <div>
+          <p class="lab">Year</p>
+          <a href="#year"><span class="n">06</span><span class="name">Twenty that stayed</span><span class="dots" aria-hidden="true"></span><span class="pg">11</span></a>
+          <a href="#record"><span class="n">07</span><span class="name">Wind, eleven seconds</span><span class="dots" aria-hidden="true"></span><span class="pg">17</span></a>
+        </div>
+        <div>
+          <p class="lab">Work</p>
+          <a href="#tally"><span class="n">08</span><span class="name">Tally</span><span class="dots" aria-hidden="true"></span><span class="pg">18</span></a>
+          <a href="#ferry"><span class="n">09</span><span class="name">Ferry</span><span class="dots" aria-hidden="true"></span><span class="pg">19</span></a>
+          <a href="#margin"><span class="n">10</span><span class="name">Margin</span><span class="dots" aria-hidden="true"></span><span class="pg">20</span></a>
+          <a href="#slip"><span class="n">11</span><span class="name">Slip</span><span class="dots" aria-hidden="true"></span><span class="pg">21</span></a>
+          <a href="#bell"><span class="n">12</span><span class="name">Bell</span><span class="dots" aria-hidden="true"></span><span class="pg">22</span></a>
+          <a href="#trolley"><span class="n">13</span><span class="name">Trolley</span><span class="dots" aria-hidden="true"></span><span class="pg">23</span></a>
+          <a href="#ledger"><span class="n">14</span><span class="name">Ledger</span><span class="dots" aria-hidden="true"></span><span class="pg">24</span></a>
+        </div>
+        <p class="shelf"><b>Shelf</b><span>Vol. IV · December 2026 · this number</span><span>Vol. III · not yet bound</span><span><a href="#colophon" style="color:inherit">Colophon · 25</a></span></p>
+      </nav>
+    </div>
+    <p class="folio">02</p>
+  </section>
+
+  <section class="spread opener" id="journal" role="group" aria-roledescription="page" data-label="Journal" data-section="journal" data-ground="green" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <header class="yellowbar">
+      <span lang="ja">日記</span>
+      <span data-head>Journal</span>
+      <span>03</span>
+    </header>
+    <div class="redband"><p>Uncut</p></div>
+    <div class="plate">
+      <i class="mark" aria-hidden="true"></i>
+      <p class="meta">3 December 2026<br>Journal · 03</p>
+      <p class="plate-title">The long version</p>
+      <p class="aside">The paragraph that would not fit, left where it landed.</p>
+    </div>
+    <p class="word" aria-hidden="true">Long</p>
+    <p class="folio">03</p>
+  </section>
+
+  <section class="spread reading" id="journal-2" role="group" aria-roledescription="page" data-label="Continued" data-section="journal" data-ground="paper" data-ink="ink">
+    <div class="greenband" aria-hidden="true"></div>
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">日記</span><span data-head>Journal</span><span>04</span></p>
+      <div class="read">
+        <div>
+          <h2>The long version</h2>
+          <p class="prose">Tuesday I stopped cutting the paragraph that ran too long. The short one was cleaner and said less. What I wanted was the hour it actually took: the walk back from the archive, the wrong date in the margin, the sentence I trusted only after I had said it aloud. A journal is where that hour is allowed to stay.</p>
+        </div>
+        <aside class="marginalia">
+          <p>3 December 2026</p>
+          <p>Continued from 03</p>
+          <p>Continues on 05</p>
+        </aside>
+      </div>
+    </div>
+    <p class="folio">04</p>
+  </section>
+
+  <section class="spread reading cont" id="journal-3" role="group" aria-roledescription="page" data-label="Continued" data-section="journal" data-ground="paper" data-ink="ink">
+    <div class="greenband" aria-hidden="true"></div>
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">日記</span><span data-head>Journal</span><span>05</span></p>
+      <div class="read">
+        <div>
+          <p class="conthead">The long version, continued</p>
+          <p class="prose">The archive closes at five and the reading room empties in the order people arrived. I was the last one in, so I watched the others leave. Nobody finishes there. They stop at the bell, put a slip of paper where they were, and the box goes back on the trolley with the slip standing up out of it.</p>
+          <p class="prose">I have been writing as if there were no slip. Every entry had to end where it was tidy. This one ends where the bell went. The rest of these pages can be a list. This is the part that would not fit, and it is still here.<span class="end" aria-hidden="true"></span></p>
+        </div>
+        <aside class="marginalia">
+          <p>Continued from 04</p>
+          <p>Ends</p>
+        </aside>
+      </div>
+    </div>
+    <p class="folio">05</p>
+  </section>
+
+  <section class="spread opener blue" id="slow" role="group" aria-roledescription="page" data-label="Journal" data-section="journal" data-ground="blue" data-ink="cream">
+    <div class="crops cream" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <header class="yellowbar">
+      <span lang="ja">日記</span>
+      <span data-head>Journal</span>
+      <span>06</span>
+    </header>
+    <div class="redband"><p>Uncut</p></div>
+    <div class="plate">
+      <i class="mark" aria-hidden="true"></i>
+      <p class="meta">21 November 2026<br>Journal · 06</p>
+      <p class="plate-title">A slow build</p>
+      <p class="aside">Eleven minutes, and what they were good for.</p>
+    </div>
+    <p class="word" aria-hidden="true">Slow</p>
+    <p class="folio">06</p>
+  </section>
+
+  <section class="spread reading" id="slow-2" role="group" aria-roledescription="page" data-label="Continued" data-section="journal" data-ground="paper" data-ink="ink">
+    <div class="greenband blue" aria-hidden="true"></div>
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">日記</span><span data-head>Journal</span><span>07</span></p>
+      <div class="read">
+        <div>
+          <h2>A slow build</h2>
+          <p class="prose">The build takes eleven minutes and I have stopped trying to fix that. Eleven minutes is long enough to stand up and too short to start anything else. I make tea. I read the one page I keep on the desk for this. By the time the bar is full I have usually changed my mind about what I was building.<span class="end" aria-hidden="true"></span></p>
+        </div>
+        <aside class="marginalia">
+          <p>21 November 2026</p>
+          <p>Continued from 06</p>
+          <p>Ends</p>
+        </aside>
+      </div>
+    </div>
+    <p class="folio">07</p>
+  </section>
+
+  <section class="spread album book" id="book" role="group" aria-roledescription="page" data-label="Book" data-section="reviews" data-ground="yellow" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">書評</span><span data-head>Reviews</span><span>08</span></p>
+      <p class="kicker">9 October 2026 · Book</p>
+      <h2>The Rings of Saturn, on foot</h2>
+      <div class="split">
+        <p class="prose">Sebald walks the Suffolk coast and the book keeps leaving the path. A herring, a silk loom, a bridge built for an emperor’s train. I read it the first time for the walk and was annoyed. The second time I read it for the leaving, and it is a different book. Nothing in it is a digression. The walk is the excuse.</p>
+        <dl class="facts">
+          <div><dt>Author</dt><dd>W. G. Sebald</dd></div>
+          <div><dt>Book</dt><dd>The Rings of Saturn</dd></div>
+          <div><dt>Year</dt><dd>1995</dd></div>
+          <div><dt>Reading</dt><dd>The second</dd></div>
+        </dl>
+      </div>
+    </div>
+    <p class="folio">08</p>
+  </section>
+
+  <section class="spread film" id="film" role="group" aria-roledescription="page" data-label="Film" data-section="reviews" data-ground="blue" data-ink="cream">
+    <div class="crops cream" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">映画</span><span data-head>Reviews</span><span>09</span></p>
+      <p class="kicker">15 June 2026 · Film</p>
+      <h2>Ran, the third viewing</h2>
+      <div class="split">
+        <p class="prose">The third time through Ran, the color stops arriving and simply stays. Red is no longer an event. It is the weather of the last act, and the smoke over the field is doing more than the speeches. I wrote down the quiet parts: a horse crossing, a wall that has already fallen, the pause before anyone is allowed to understand it. I went back for the stillness.</p>
+        <dl class="facts">
+          <div><dt>Film</dt><dd>Ran</dd></div>
+          <div><dt>Director</dt><dd>Akira Kurosawa</dd></div>
+          <div><dt>Year</dt><dd>1985</dd></div>
+          <div><dt>Length</dt><dd>162 min</dd></div>
+          <div><dt>Viewing</dt><dd>The third</dd></div>
+        </dl>
+      </div>
+    </div>
+    <p class="folio">09</p>
+  </section>
+
+  <section class="spread painting" id="painting" role="group" aria-roledescription="page" data-label="Painting" data-section="reviews" data-ground="ink" data-ink="cream">
+    <div class="crops cream" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">絵画</span><span data-head>Reviews</span><span>10</span></p>
+      <div class="pair">
+        <div>
+          <p class="kicker">2 August 2026 · Painting</p>
+          <h2>The Sea of Ice, from the bench</h2>
+          <p class="prose">You look for the ship last. The slabs take the whole canvas and the eye climbs them like stairs. Then, low on the right, a stern, already most of the way under. Friedrich made the wreck a detail. The subject is what did it.</p>
+        </div>
+        <figure class="pic">
+          <img src="../../content/vol-iv/media/ice.jpg" alt="Slabs of broken sea ice heaped into a peak under a pale sky, with the stern of a wrecked ship at the right." draggable="false">
+          <figcaption><span>Plate 1</span><span>Caspar David Friedrich, The Sea of Ice, 1823–24. Hamburger Kunsthalle. Cropped.</span></figcaption>
+        </figure>
+      </div>
+    </div>
+    <p class="folio">10</p>
+  </section>
+
+  <section class="spread year" id="year" role="group" aria-roledescription="page" data-label="Year" data-section="year" data-ground="paper" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">年報</span><span data-head>Year</span><span>11</span></p>
+      <h2>Twenty that stayed</h2>
+      <p class="yearbar">Year ended 31 December 2026 · Twenty records · Five pages follow</p>
+      <div class="twenty">
+        <nav class="backlist" aria-label="Twenty to eleven"><a href="#year-2"><span class="n">20</span><span class="name">Brian Eno, Ambient 1: Music for Airports</span><span class="dots" aria-hidden="true"></span><span class="pg">12</span></a><a href="#year-2"><span class="n">19</span><span class="name">Nick Drake, Pink Moon</span><span class="dots" aria-hidden="true"></span><span class="pg">12</span></a><a href="#year-2"><span class="n">18</span><span class="name">Portishead, Third</span><span class="dots" aria-hidden="true"></span><span class="pg">12</span></a><a href="#year-2"><span class="n">17</span><span class="name">Arthur Russell, World of Echo</span><span class="dots" aria-hidden="true"></span><span class="pg">12</span></a><a href="#year-3"><span class="n">16</span><span class="name">Ryuichi Sakamoto, async</span><span class="dots" aria-hidden="true"></span><span class="pg">13</span></a><a href="#year-3"><span class="n">15</span><span class="name">Joni Mitchell, Hejira</span><span class="dots" aria-hidden="true"></span><span class="pg">13</span></a><a href="#year-3"><span class="n">14</span><span class="name">Burial, Untrue</span><span class="dots" aria-hidden="true"></span><span class="pg">13</span></a><a href="#year-3"><span class="n">13</span><span class="name">Miles Davis, In a Silent Way</span><span class="dots" aria-hidden="true"></span><span class="pg">13</span></a><a href="#year-4"><span class="n">12</span><span class="name">Cocteau Twins, Heaven or Las Vegas</span><span class="dots" aria-hidden="true"></span><span class="pg">14</span></a><a href="#year-4"><span class="n">11</span><span class="name">Midori Takada, Through the Looking Glass</span><span class="dots" aria-hidden="true"></span><span class="pg">14</span></a></nav>
+        <nav class="backlist" aria-label="Ten to one"><a href="#year-4"><span class="n">10</span><span class="name">Radiohead, Kid A</span><span class="dots" aria-hidden="true"></span><span class="pg">14</span></a><a href="#year-4"><span class="n">09</span><span class="name">Nina Simone, Wild Is the Wind</span><span class="dots" aria-hidden="true"></span><span class="pg">14</span></a><a href="#year-5"><span class="n">08</span><span class="name">Boards of Canada, Music Has the Right to Children</span><span class="dots" aria-hidden="true"></span><span class="pg">15</span></a><a href="#year-5"><span class="n">07</span><span class="name">Pharoah Sanders, Karma</span><span class="dots" aria-hidden="true"></span><span class="pg">15</span></a><a href="#year-5"><span class="n">06</span><span class="name">Bill Evans Trio, Sunday at the Village Vanguard</span><span class="dots" aria-hidden="true"></span><span class="pg">15</span></a><a href="#year-5"><span class="n">05</span><span class="name">Fela Kuti, Zombie</span><span class="dots" aria-hidden="true"></span><span class="pg">15</span></a><a href="#year-6"><span class="n">04</span><span class="name">Judee Sill, Heart Food</span><span class="dots" aria-hidden="true"></span><span class="pg">16</span></a><a href="#year-6"><span class="n">03</span><span class="name">Alice Coltrane, Journey in Satchidananda</span><span class="dots" aria-hidden="true"></span><span class="pg">16</span></a><a href="#year-6"><span class="n">02</span><span class="name">Talk Talk, Laughing Stock</span><span class="dots" aria-hidden="true"></span><span class="pg">16</span></a><a href="#year-6"><span class="n">01</span><span class="name">Hiroshi Yoshimura, Music for Nine Post Cards</span><span class="dots" aria-hidden="true"></span><span class="pg">16</span></a></nav>
+      </div>
+      <p class="totals"><span>Retained<strong>20</strong></span><span>Returned<strong>1</strong></span></p>
+    </div>
+    <p class="folio">11</p>
+  </section>
+
+  <section class="spread year list yellow" id="year-2" role="group" aria-roledescription="page" data-label="Nos. 20–17" data-cont data-section="year" data-ground="yellow" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">年報</span><span data-head>Year</span><span>12</span></p>
+      <p class="conthead">Twenty that stayed · 20 to 17 · Continued from 11</p>
+      <div class="albums">
+          <article class="alb">
+            <p class="rank">20</p>
+            <div class="sleeve sm" style="--a:var(--yellow);--b:var(--blue);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Ambient 1: Music for Airports</p>
+              <p class="alb-r">Brian Eno · 1978</p>
+              <p class="alb-n">Made to be ignored, and the only record here I never managed to ignore.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">19</p>
+            <div class="sleeve sm" style="--a:var(--red);--b:var(--ink);--c:var(--yellow)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Pink Moon</p>
+              <p class="alb-r">Nick Drake · 1972</p>
+              <p class="alb-n">Twenty-eight minutes. It ends before you have decided how you feel about it.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">18</p>
+            <div class="sleeve sm" style="--a:var(--green);--b:var(--cream);--c:var(--blue)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Third</p>
+              <p class="alb-r">Portishead · 2008</p>
+              <p class="alb-n">The one that sounds like the machine is unwell. I trust it for that.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">17</p>
+            <div class="sleeve sm" style="--a:var(--yellow);--b:var(--red);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">World of Echo</p>
+              <p class="alb-r">Arthur Russell · 1986</p>
+              <p class="alb-n">A cello and a voice in a room with the door open. Nothing is finished.</p>
+            </div>
+          </article>
+      </div>
+    </div>
+    <p class="folio">12</p>
+  </section>
+
+  <section class="spread year list" id="year-3" role="group" aria-roledescription="page" data-label="Nos. 16–13" data-cont data-section="year" data-ground="paper" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">年報</span><span data-head>Year</span><span>13</span></p>
+      <p class="conthead">Twenty that stayed · 16 to 13 · Continued from 12</p>
+      <div class="albums">
+          <article class="alb">
+            <p class="rank">16</p>
+            <div class="sleeve sm" style="--a:var(--blue);--b:var(--cream);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">async</p>
+              <p class="alb-r">Ryuichi Sakamoto · 2017</p>
+              <p class="alb-n">A piano that was left out in the rain, played anyway.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">15</p>
+            <div class="sleeve sm" style="--a:var(--cream);--b:var(--red);--c:var(--blue)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Hejira</p>
+              <p class="alb-r">Joni Mitchell · 1976</p>
+              <p class="alb-n">A driving record with no destination in it. The bass does the talking.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">14</p>
+            <div class="sleeve sm" style="--a:var(--ink);--b:var(--yellow);--c:var(--red)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Untrue</p>
+              <p class="alb-r">Burial · 2007</p>
+              <p class="alb-n">Night bus music. I do not take night buses any more and it still works.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">13</p>
+            <div class="sleeve sm" style="--a:var(--green);--b:var(--yellow);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">In a Silent Way</p>
+              <p class="alb-r">Miles Davis · 1969</p>
+              <p class="alb-n">Two sides, each one long breath. I put it on to start work and forget to start.</p>
+            </div>
+          </article>
+      </div>
+    </div>
+    <p class="folio">13</p>
+  </section>
+
+  <section class="spread year list yellow" id="year-4" role="group" aria-roledescription="page" data-label="Nos. 12–9" data-cont data-section="year" data-ground="yellow" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">年報</span><span data-head>Year</span><span>14</span></p>
+      <p class="conthead">Twenty that stayed · 12 to 09 · Continued from 13</p>
+      <div class="albums">
+          <article class="alb">
+            <p class="rank">12</p>
+            <div class="sleeve sm" style="--a:var(--blue);--b:var(--red);--c:var(--yellow)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Heaven or Las Vegas</p>
+              <p class="alb-r">Cocteau Twins · 1990</p>
+              <p class="alb-n">I have never understood a word and I know all of them.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">11</p>
+            <div class="sleeve sm" style="--a:var(--red);--b:var(--cream);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Through the Looking Glass</p>
+              <p class="alb-r">Midori Takada · 1983</p>
+              <p class="alb-n">Percussion as a garden. It grows while you are not looking.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">10</p>
+            <div class="sleeve sm" style="--a:var(--yellow);--b:var(--blue);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Kid A</p>
+              <p class="alb-r">Radiohead · 2000</p>
+              <p class="alb-n">The first minute still feels like a door opening onto the wrong floor.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">09</p>
+            <div class="sleeve sm" style="--a:var(--red);--b:var(--ink);--c:var(--yellow)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Wild Is the Wind</p>
+              <p class="alb-r">Nina Simone · 1966</p>
+              <p class="alb-n">The title song is seven minutes and she does not hurry one of them.</p>
+            </div>
+          </article>
+      </div>
+    </div>
+    <p class="folio">14</p>
+  </section>
+
+  <section class="spread year list" id="year-5" role="group" aria-roledescription="page" data-label="Nos. 8–5" data-cont data-section="year" data-ground="paper" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">年報</span><span data-head>Year</span><span>15</span></p>
+      <p class="conthead">Twenty that stayed · 08 to 05 · Continued from 14</p>
+      <div class="albums">
+          <article class="alb">
+            <p class="rank">08</p>
+            <div class="sleeve sm" style="--a:var(--green);--b:var(--cream);--c:var(--blue)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Music Has the Right to Children</p>
+              <p class="alb-r">Boards of Canada · 1998</p>
+              <p class="alb-n">A school film remembered wrong. It is warmer than it has any right to be.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">07</p>
+            <div class="sleeve sm" style="--a:var(--yellow);--b:var(--red);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Karma</p>
+              <p class="alb-r">Pharoah Sanders · 1969</p>
+              <p class="alb-n">Thirty-two minutes of one idea, and the idea is enough.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">06</p>
+            <div class="sleeve sm" style="--a:var(--blue);--b:var(--cream);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Sunday at the Village Vanguard</p>
+              <p class="alb-r">Bill Evans Trio · 1961</p>
+              <p class="alb-n">You can hear the glasses. The room is the fourth player.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">05</p>
+            <div class="sleeve sm" style="--a:var(--cream);--b:var(--red);--c:var(--blue)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Zombie</p>
+              <p class="alb-r">Fela Kuti · 1976</p>
+              <p class="alb-n">The riff outlasts the explanation. It always has.</p>
+            </div>
+          </article>
+      </div>
+    </div>
+    <p class="folio">15</p>
+  </section>
+
+  <section class="spread year list yellow" id="year-6" role="group" aria-roledescription="page" data-label="Nos. 4–1" data-cont data-section="year" data-ground="yellow" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">年報</span><span data-head>Year</span><span>16</span></p>
+      <p class="conthead">Twenty that stayed · 04 to 01 · Continued from 15</p>
+      <div class="albums">
+          <article class="alb">
+            <p class="rank">04</p>
+            <div class="sleeve sm" style="--a:var(--ink);--b:var(--yellow);--c:var(--red)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Heart Food</p>
+              <p class="alb-r">Judee Sill · 1973</p>
+              <p class="alb-n">A hymn, unannounced, in the middle of an ordinary afternoon.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">03</p>
+            <div class="sleeve sm" style="--a:var(--green);--b:var(--yellow);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Journey in Satchidananda</p>
+              <p class="alb-r">Alice Coltrane · 1971</p>
+              <p class="alb-n">The drone does not hurry, and after a while neither do you.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">02</p>
+            <div class="sleeve sm" style="--a:var(--blue);--b:var(--red);--c:var(--yellow)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Laughing Stock</p>
+              <p class="alb-r">Talk Talk · 1991</p>
+              <p class="alb-n">Mostly the space between the notes. I keep turning it up to hear nothing.</p>
+            </div>
+          </article>
+          <article class="alb">
+            <p class="rank">01</p>
+            <div class="sleeve sm" style="--a:var(--red);--b:var(--cream);--c:var(--ink)" role="img" aria-label="Sleeve, drawn for this sheet."></div>
+            <div>
+              <p class="alb-t">Music for Nine Post Cards</p>
+              <p class="alb-r">Hiroshi Yoshimura · 1982</p>
+              <p class="alb-n">The room it leaves. First again, without an argument.</p>
+            </div>
+          </article>
+      </div>
+    </div>
+    <p class="folio">16</p>
+  </section>
+
+  <section class="spread record" id="record" role="group" aria-roledescription="page" data-label="Record" data-section="year" data-ground="red" data-ink="cream">
+    <div class="crops cream" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">音盤</span><span data-head>Year</span><span>17</span></p>
+      <p class="kicker">The record · A field recording</p>
+      <h2>Wind, eleven seconds</h2>
+      <div class="rec">
+        <div>
+          <p class="prose">Not one of the five. A sixth thing, kept on the desk: wind going through a steel sculpture on a hill in Lancashire, recorded on a foggy afternoon. It is on this sheet because it can be. Press the mark and the paper stays where it is.</p>
+          <div class="playrow">
+            <button class="playmark" id="play" type="button" aria-pressed="false">Play</button>
+            <p class="trackfacts">Wind through the Singing Ringing Tree<br>Recorded by Lajmmoore · 0:11</p>
+          </div>
+          <div class="inkrule" aria-hidden="true"><i id="pos"></i></div>
+        </div>
+        <div>
+          <div class="sleeve" role="img" aria-label="Sleeve: a blue disc and a black bar on a yellow field."></div>
+          <p class="capline"><span>Plate 2</span><span>Sleeve, drawn for this sheet.</span></p>
+        </div>
+      </div>
+      <audio id="wind" src="../../content/vol-iv/media/wind.m4a" preload="none"></audio>
+    </div>
+    <p class="folio">17</p>
+  </section>
+
+  <section class="spread work" id="tally" role="group" aria-roledescription="page" data-label="Tally" data-section="work" data-ground="paper" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">仕事</span><span data-head>Work</span><span>18</span></p>
+      <p class="kicker">Report · Specimen · 2026</p>
+      <div class="workgrid">
+        <div>
+          <p class="say">A command that tells you what changed in a folder since you last looked.</p>
+          <h2>Tally</h2>
+        </div>
+        <dl class="spec">
+          <div><dt>What it is</dt><dd>Command-line program</dd></div>
+          <div><dt>Runs on</dt><dd>macOS, Linux</dd></div>
+          <div><dt>What changed</dt><dd>Reads ten thousand files in under a second</dd></div>
+          <div><dt>Year</dt><dd>2026</dd></div>
+        </dl>
+      </div>
+      <pre class="transcript" aria-label="Figure 1, a run of tally">$ tally ~/notes
+  3 new      2 changed      1 gone
+  new       december/slip.md
+  changed   year/five.md
+  gone      drafts/short-version.md</pre>
+      <p class="capline"><span>Fig. 1</span><span>One run, as printed.</span></p>
+      <p class="source"><span>Source</span><span class="dots" aria-hidden="true"></span><span>git.example / tally</span></p>
+    </div>
+    <p class="folio">18</p>
+  </section>
+
+  <section class="spread work green" id="ferry" role="group" aria-roledescription="page" data-label="Ferry" data-section="work" data-ground="green" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">仕事</span><span data-head>Work</span><span>19</span></p>
+      <p class="kicker">Report · Specimen · 2025</p>
+      <div class="workgrid">
+        <div>
+          <p class="say">It carries a database from one machine to another without stopping either.</p>
+          <h2>Ferry</h2>
+        </div>
+        <dl class="spec">
+          <div><dt>What it is</dt><dd>Migration service</dd></div>
+          <div><dt>Runs on</dt><dd>Any container host</dd></div>
+          <div><dt>What changed</dt><dd>Cut a four-hour maintenance window to none</dd></div>
+          <div><dt>Year</dt><dd>2025</dd></div>
+        </dl>
+      </div>
+      <p class="source"><span>Source</span><span class="dots" aria-hidden="true"></span><span>git.example / ferry</span></p>
+    </div>
+    <p class="folio">19</p>
+  </section>
+
+  <section class="spread work yellow" id="margin" role="group" aria-roledescription="page" data-label="Margin" data-section="work" data-ground="yellow" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">仕事</span><span data-head>Work</span><span>20</span></p>
+      <p class="kicker">Report · Specimen · 2024</p>
+      <div class="workgrid">
+        <div>
+          <p class="say">A library that sets text into pages, so a long piece turns and does not scroll.</p>
+          <h2>Margin</h2>
+        </div>
+        <dl class="spec">
+          <div><dt>What it is</dt><dd>TypeScript library</dd></div>
+          <div><dt>Runs on</dt><dd>Any browser</dd></div>
+          <div><dt>What changed</dt><dd>Breaks a paragraph at the sheet, never mid-line</dd></div>
+          <div><dt>Year</dt><dd>2024</dd></div>
+        </dl>
+      </div>
+      <p class="source"><span>Source</span><span class="dots" aria-hidden="true"></span><span>git.example / margin</span></p>
+    </div>
+    <p class="folio">20</p>
+  </section>
+
+  <section class="spread work" id="slip" role="group" aria-roledescription="page" data-label="Slip" data-section="work" data-ground="paper" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">仕事</span><span data-head>Work</span><span>16</span></p>
+      <p class="kicker">Report · Specimen · 2025</p>
+      <div class="workgrid">
+        <div>
+          <p class="say">A bookmark for the terminal: it remembers where you stopped in a long log.</p>
+          <h2>Slip</h2>
+        </div>
+        <dl class="spec">
+          <div><dt>What it is</dt><dd>Command-line program</dd></div>
+          <div><dt>Runs on</dt><dd>macOS, Linux</dd></div>
+          <div><dt>What changed</dt><dd>Reopens a two-gigabyte log at the line you left</dd></div>
+          <div><dt>Year</dt><dd>2025</dd></div>
+        </dl>
+      </div>
+      <p class="source"><span>Source</span><span class="dots" aria-hidden="true"></span><span>git.example / slip</span></p>
+    </div>
+    <p class="folio">21</p>
+  </section>
+
+  <section class="spread work green" id="bell" role="group" aria-roledescription="page" data-label="Bell" data-section="work" data-ground="green" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">仕事</span><span data-head>Work</span><span>22</span></p>
+      <p class="kicker">Report · Specimen · 2024</p>
+      <div class="workgrid">
+        <div>
+          <p class="say">It tells a team the build is done, once, in the place they already are.</p>
+          <h2>Bell</h2>
+        </div>
+        <dl class="spec">
+          <div><dt>What it is</dt><dd>Notification service</dd></div>
+          <div><dt>Runs on</dt><dd>Any container host</dd></div>
+          <div><dt>What changed</dt><dd>Replaced four chat bots with one message</dd></div>
+          <div><dt>Year</dt><dd>2024</dd></div>
+        </dl>
+      </div>
+      <p class="source"><span>Source</span><span class="dots" aria-hidden="true"></span><span>git.example / bell</span></p>
+    </div>
+    <p class="folio">22</p>
+  </section>
+
+  <section class="spread work yellow" id="trolley" role="group" aria-roledescription="page" data-label="Trolley" data-section="work" data-ground="yellow" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">仕事</span><span data-head>Work</span><span>23</span></p>
+      <p class="kicker">Report · Specimen · 2023</p>
+      <div class="workgrid">
+        <div>
+          <p class="say">A queue that hands work back in the order it was taken out.</p>
+          <h2>Trolley</h2>
+        </div>
+        <dl class="spec">
+          <div><dt>What it is</dt><dd>Go library</dd></div>
+          <div><dt>Runs on</dt><dd>Linux</dd></div>
+          <div><dt>What changed</dt><dd>Held order across three restarts in testing</dd></div>
+          <div><dt>Year</dt><dd>2023</dd></div>
+        </dl>
+      </div>
+      <p class="source"><span>Source</span><span class="dots" aria-hidden="true"></span><span>git.example / trolley</span></p>
+    </div>
+    <p class="folio">23</p>
+  </section>
+
+  <section class="spread work green" id="ledger" role="group" aria-roledescription="page" data-label="Ledger" data-section="work" data-ground="green" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">仕事</span><span data-head>Work</span><span>24</span></p>
+      <p class="kicker">Report · Specimen · 2023</p>
+      <div class="workgrid">
+        <div>
+          <p class="say">Every change to a table, kept as a line you can read.</p>
+          <h2>Ledger</h2>
+        </div>
+        <dl class="spec">
+          <div><dt>What it is</dt><dd>Database extension</dd></div>
+          <div><dt>Runs on</dt><dd>PostgreSQL</dd></div>
+          <div><dt>What changed</dt><dd>Made an audit a query and not a meeting</dd></div>
+          <div><dt>Year</dt><dd>2023</dd></div>
+        </dl>
+      </div>
+      <p class="source"><span>Source</span><span class="dots" aria-hidden="true"></span><span>git.example / ledger</span></p>
+    </div>
+    <p class="folio">24</p>
+  </section>
+
+  <section class="spread colophon" id="colophon" role="group" aria-roledescription="page" data-label="Colophon" data-section="colophon" data-ground="paper" data-ink="ink">
+    <div class="crops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="regs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sheet">
+      <p class="run"><span lang="ja">奥付</span><span data-head>Colophon</span><span>20</span></p>
+      <i class="mark" aria-hidden="true"></i>
+      <h2>Imprint</h2>
+      <ul class="swatches">
+        <li><i class="swatch red" aria-hidden="true"></i><span>Red</span></li>
+        <li><i class="swatch yellow" aria-hidden="true"></i><span>Yellow</span></li>
+        <li><i class="swatch blue" aria-hidden="true"></i><span>Blue</span></li>
+        <li><i class="swatch green" aria-hidden="true"></i><span>Green</span></li>
+        <li><i class="swatch ink" aria-hidden="true"></i><span>Black</span></li>
+        <li><i class="swatch paper" aria-hidden="true"></i><span>Paper</span></li>
+      </ul>
+      <div class="imprint-grid">
+        <div class="issue">
+          <p class="issue-name">Uncut</p>
+          <p>Volume IV</p>
+          <p>3 December 2026</p>
+          <p class="stamp ink">Reading<br>room<br>3 Dec 26<br>Uncut</p>
+        </div>
+        <dl class="faces">
+          <div><dt>Display</dt><dd>Bodoni</dd></div>
+          <div><dt>Gothic</dt><dd>Avenir Next Condensed</dd></div>
+          <div><dt>Column</dt><dd>Iowan Old Style</dd></div>
+          <div><dt>Running head</dt><dd>Mincho</dd></div>
+        </dl>
+        <dl class="credits">
+          <dt>Plate 1</dt>
+          <dd>Caspar David Friedrich, The Sea of Ice, 1823–24. Public domain, via Wikimedia Commons.</dd>
+          <dt>Sound</dt>
+          <dd>Lajmmoore, wind through the Singing Ringing Tree. CC BY-SA 4.0, via Wikimedia Commons. Shortened.</dd>
+          <dt>Copy</dt>
+          <dd>Stand-in, written for the sketch. The projects are specimens.</dd>
+        </dl>
+      </div>
+    </div>
+    <p class="folio">25</p>
+  </section>
+  <p class="press-foot"><i class="reg" aria-hidden="true"></i><span class="bar" aria-hidden="true"><i style="background:var(--red)"></i><i style="background:var(--yellow)"></i><i style="background:var(--blue)"></i><i style="background:var(--green)"></i><i style="background:var(--ink)"></i><i style="background:var(--paper)"></i></span><span>Trim to marks. Choose a page to hold it.</span><i class="reg" aria-hidden="true"></i></p>
+</div>
+
+<script type="module">
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  var mode = document.documentElement.dataset.nav;
+  var deck = document.getElementById("deck");
+  var prev = document.getElementById("prev");
+  var next = document.getElementById("next");
+  var status = document.getElementById("status");
+  var contentsDoc = document.createElement("div");
+  contentsDoc.appendChild(document.getElementById("contents"));
+  var spreads = Array.prototype.slice.call(deck.querySelectorAll(".spread"));
+  var tabs = Array.prototype.slice.call(document.querySelectorAll("#thumb a"));
+  var labels = spreads.map(function (s) { return s.dataset.label; });
+  var grounds = { red: "#e10600", yellow: "#ffe14a", paper: "#f3e2c4", blue: "#1a3bff", green: "#0c9a4a", ink: "#16120c" };
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var drag = null;
+  var quiet = true;
+  var lastSaid = -1;
+  var pendingLeft = null;
+  var sheet = false;
+  var here = 0;
+  var busy = false;
+  var root = document.documentElement;
+  var way = root.dataset.way;
+
+  /* Titles come from the contents page, so the sheet and the contents never disagree. */
+  var titles = {};
+  Array.prototype.forEach.call(contentsDoc.querySelectorAll(".index a[href^='#']"), function (a) {
+    var nm = a.querySelector(".name");
+    if (nm && nm.textContent !== "Continued") titles[a.getAttribute("href").slice(1)] = nm.textContent;
+  });
+
+  /* A piece is an opening page plus the pages that continue it. On the sheet they sit as one stack. */
+  var groupDefs = [
+    { key: "issue", name: "The issue", bg: "#ffe14a", fg: "#16120c" },
+    { key: "journal", name: "Journal", bg: "#0c9a4a", fg: "#16120c" },
+    { key: "reviews", name: "Reviews", bg: "#1a3bff", fg: "#fff6e4" },
+    { key: "year", name: "Year", bg: "#f3e2c4", fg: "#16120c" },
+    { key: "work", name: "Work", bg: "#e10600", fg: "#fff6e4" }
+  ];
+  var groups = groupDefs.map(function (g) {
+    var el = document.createElement("p");
+    el.className = "grp";
+    el.setAttribute("aria-hidden", "true");
+    el.style.background = g.bg;
+    el.style.color = g.fg;
+    deck.appendChild(el);
+    return { def: g, el: el, pieces: [] };
+  });
+  spreads.forEach(function (sp, n) {
+    var sec = sp.dataset.section;
+    if (sec === "contents") return;
+    var key = sec === "cover" || sec === "contents" || sec === "colophon" ? "issue" : sec;
+    var g = groups.filter(function (x) { return x.def.key === key; })[0];
+    var last = g.pieces[g.pieces.length - 1];
+    if ((sp.dataset.label === "Continued" || sp.hasAttribute("data-cont")) && last) { last.pages.push(n); return; }
+    var c = document.createElement("p");
+    c.className = "cap";
+    c.setAttribute("aria-hidden", "true");
+    deck.appendChild(c);
+    g.pieces.push({ pages: [n], cap: c, title: titles[sp.id] || sp.dataset.label });
+  });
+  groups.forEach(function (g) {
+    g.el.innerHTML = "<span>" + g.def.name + "</span><b>" + g.pieces.length + "</b>";
+    g.pieces.forEach(function (p) {
+      var n = p.pages[0];
+      var fo = spreads[n].querySelector(".folio"); p.cap.textContent = (fo ? fo.textContent.slice(0, 2) : "") + " · " + p.title + (p.pages.length > 1 ? " · " + p.pages.length + " pp" : "");
+    });
+  });
+  var cword = document.createElement("p");
+  cword.className = "cword";
+  cword.id = "contents";
+  cword.setAttribute("aria-label", "Contents, the uncut sheet");
+  cword.innerHTML = '<i class="ja"><i class="mark"></i><span lang="ja">目次</span></i><span>Contents</span>';
+  deck.insertBefore(cword, deck.firstChild);
+  var stamp = document.createElement("p");
+  stamp.className = "herestamp";
+  stamp.setAttribute("aria-hidden", "true");
+  stamp.innerHTML = "Open<br>here";
+  deck.appendChild(stamp);
+  var space = document.createElement("div");
+  space.className = "press-space";
+  deck.appendChild(space);
+  var pressFoot = deck.querySelector(".press-foot");
+
+  /* The uncut sheet: the whole issue on one plane, a row to a section. */
+  var pos = [], sc = 1, contentH = 0, thumbH = 0;
+
+  function pageH() {
+    return window.innerHeight - (parseFloat(getComputedStyle(root).getPropertyValue("--foot")) || 0);
+  }
+
+  function measure() {
+    var W = window.innerWidth, H = pageH();
+    var narrow = W < 640;
+    var cols = W >= 1000 ? 7 : narrow ? 3 : 5;
+    var pad = narrow ? 14 : 36, lab = narrow ? 0 : 96, gx = narrow ? 12 : 18, fan = 7;
+    var s = (W - 2 * pad - lab - (cols - 1) * gx - 5 * fan) / (cols * W);
+    var tw = W * s, th = H * s, rowH = th + 44;
+    sc = s; thumbH = th;
+    deck.style.setProperty("--s", s);
+    deck.style.setProperty("--pad", pad + "px");
+    var bandH = Math.round(Math.max(150, Math.min(window.innerHeight * 0.36, 320)));
+    cword.style.height = bandH + "px";
+    cword.style.fontSize = Math.round(bandH * 0.72) + "px";
+    var y = bandH + 40;
+    groups.forEach(function (g) {
+      var x0 = pad + lab;
+      g.el.classList.toggle("flat", narrow);
+      if (narrow) {
+        g.el.style.cssText += ";left:" + pad + "px;top:" + y + "px;width:" + (W - 2 * pad) + "px;height:22px";
+        y += 30;
+      } else {
+        g.el.style.cssText += ";left:" + pad + "px;top:" + y + "px;width:" + (lab - 14) + "px;height:" + th + "px";
+      }
+      var x = x0;
+      g.pieces.forEach(function (p) {
+        var w = tw + fan * (p.pages.length - 1);
+        if (x > x0 && x + w > W - pad + 0.5) { x = x0; y += rowH; }
+        p.pages.forEach(function (n, k) {
+          pos[n] = { x: x + fan * k, y: y, z: n === here ? 50 : 40 - k };
+          spreads[n].classList.toggle("is-here", n === here);
+          if (n === here) {
+            stamp.style.left = (x + fan * k + tw - 44) + "px";
+            stamp.style.top = (y - 12) + "px";
+          }
+        });
+        p.cap.style.left = x + "px";
+        p.cap.style.top = (y + th + 6) + "px";
+        p.cap.style.width = w + "px";
+        p.cap.classList.toggle("is-here", p.pages.indexOf(here) >= 0);
+        x += w + gx;
+      });
+      y += rowH + 6;
+    });
+    pressFoot.style.top = y + "px";
+    contentH = y + 40;
+    space.style.height = contentH + "px";
+  }
+
+  /* every page in its place on the sheet */
+  function flat() {
+    spreads.forEach(function (sp, n) {
+      if (!pos[n]) return;
+      sp.style.transform = "translate(" + pos[n].x + "px," + pos[n].y + "px) scale(" + sc + ")";
+      sp.style.zIndex = pos[n].z;
+    });
+  }
+
+  var motion = root.dataset.motion;
+
+  /* A veil is a second copy of one page, full size, laid over the sheet. It is cut, never scaled. */
+  function veil(n) {
+    var c = spreads[n].cloneNode(true);
+    c.removeAttribute("style");
+    c.removeAttribute("id");
+    c.removeAttribute("tabindex");
+    c.classList.remove("is-here");
+    c.classList.add("veil");
+    c.setAttribute("aria-hidden", "true");
+    c.inert = true;
+    Array.prototype.forEach.call(c.querySelectorAll("[id]"), function (e) { e.removeAttribute("id"); });
+    Array.prototype.forEach.call(c.querySelectorAll("audio"), function (e) { e.remove(); });
+    document.body.appendChild(c);
+    return c;
+  }
+
+  /* the window of the page's own slot on the sheet, as a clip */
+  function slot(n) {
+    var W = window.innerWidth, H = window.innerHeight;
+    var l = pos[n].x, t = pos[n].y - deck.scrollTop;
+    return "inset(" + t + "px " + (W - l - W * sc) + "px " + (H - t - thumbH) + "px " + l + "px)";
+  }
+
+  function setLabels(on) { document.body.classList.toggle("is-flat", on); }
+
+  function openSheet(instant) {
+    if (sheet || busy) return;
+    here = index();
+    stopSound();
+    var v = instant === true || reduce.matches ? null : veil(here);
+    sheet = true;
+    document.body.classList.add("is-sheet");
+    deck.scrollLeft = 0;
+    spreads.forEach(function (sp) { sp.inert = false; sp.tabIndex = 0; sp.scrollTop = 0; });
+    measure();
+    var top = Math.max(0, Math.min(contentH - window.innerHeight, pos[here].y - (window.innerHeight - thumbH) / 2));
+    if (here === 0) top = 0;
+    deck.scrollTop = top;
+    flat();
+    if (location.hash !== "#contents") history.replaceState(null, "", "#contents");
+    status.textContent = "Contents. The uncut sheet, " + (spreads.length - 1) + " pages. Choose one.";
+    if (!v) { setLabels(true); deck.focus({ preventScroll: true }); return; }
+    busy = true;
+    /* the sheet is drawn and decoded under the page before anything moves */
+    v.style.willChange = "transform";
+    window.setTimeout(function () {
+      v.style.transition = "transform 1s cubic-bezier(0.6, 0, 0.2, 1)";
+      v.style.transform = "translateY(-101%)";
+    }, 160);
+    window.setTimeout(function () { setLabels(true); }, 700);
+    window.setTimeout(function () { v.remove(); busy = false; }, 1250);
+  }
+
+  function closeSheet(i) {
+    if (!sheet || busy) return;
+    var v = reduce.matches ? null : veil(i);
+    function done() {
+      sheet = false;
+      busy = false;
+      document.body.classList.remove("is-sheet", "is-flat", "is-moving");
+      spreads.forEach(function (sp) {
+        sp.removeAttribute("tabindex");
+        sp.classList.remove("is-here");
+        sp.style.transform = "";
+        sp.style.zIndex = "";
+      });
+      deck.scrollTop = 0;
+      quiet = false;
+      pendingLeft = i * deck.clientWidth;
+      deck.scrollTo({ left: pendingLeft, behavior: "instant" });
+      finish();
+      var head = spreads[i].querySelector("h1, h2") || spreads[i];
+      head.tabIndex = -1;
+      head.focus({ preventScroll: true });
+      if (v) requestAnimationFrame(function () { requestAnimationFrame(function () { v.remove(); }); });
+    }
+    if (!v) { done(); return; }
+    busy = true;
+    /* the page is let down onto the sheet from above, the way it was lifted off */
+    v.style.transform = "translateY(-101%)";
+    v.style.willChange = "transform";
+    window.setTimeout(function () {
+      v.style.transition = "transform 0.95s cubic-bezier(0.6, 0, 0.2, 1)";
+      v.style.transform = "translateY(0)";
+    }, 80);
+    window.setTimeout(done, 1100);
+  }
+
+  deck.addEventListener("click", function (e) {
+    if (!sheet) return;
+    var sp = e.target.closest(".spread");
+    if (sp) closeSheet(spreads.indexOf(sp));
+  });
+  window.addEventListener("resize", function () { if (sheet && !busy) { measure(); flat(); } });
+
+  function wayPaint() {}
+
+  spreads.forEach(function (s, n) {
+    s.setAttribute("aria-label", s.dataset.label + ", " + (n + 1) + " of " + spreads.length);
+  });
+
+  /* B: the running head carries the section words */
+  if (mode === "head") {
+    var words = [["contents", "Contents"], ["journal", "Journal"], ["book", "Reviews"], ["year", "Year"], ["tally", "Work"]];
+    var sectionOf = { contents: "contents", journal: "journal", book: "reviews", year: "year", tally: "work" };
+    spreads.forEach(function (s) {
+      var slot = s.querySelector("[data-head]");
+      if (!slot) return;
+      var nav = document.createElement("nav");
+      nav.className = "heads";
+      nav.setAttribute("aria-label", "Sections");
+      words.forEach(function (w) {
+        var a = document.createElement("a");
+        a.href = "#" + w[0];
+        a.textContent = w[1];
+        if (sectionOf[w[0]] === s.dataset.section) a.setAttribute("aria-current", "true");
+        nav.appendChild(a);
+      });
+      slot.replaceWith(nav);
+    });
+  }
+
+  function behavior() {
+    return reduce.matches ? "instant" : "smooth";
+  }
+
+  function index() {
+    var w = deck.clientWidth || 1;
+    return Math.max(0, Math.min(spreads.length - 1, Math.round(deck.scrollLeft / w)));
+  }
+
+  function paint() {
+    if (sheet) return;
+    var i = index();
+    wayPaint(i);
+    var hidePrev = i <= 0;
+    var hideNext = i >= spreads.length - 1;
+    if (document.activeElement === prev && hidePrev && !prev.hidden) (hideNext ? deck : next).focus();
+    if (document.activeElement === next && hideNext && !next.hidden) (hidePrev ? deck : prev).focus();
+    prev.hidden = hidePrev;
+    next.hidden = hideNext;
+    if (i > 0) {
+      var back = spreads[i - 1];
+      prev.style.background = grounds[back.dataset.ground];
+      prev.style.color = back.dataset.ink === "cream" ? "#fff6e4" : "#16120c";
+      prev.querySelector("span").textContent = labels[i - 1];
+      prev.setAttribute("aria-label", "Previous page, " + labels[i - 1]);
+    }
+    if (i < spreads.length - 1) {
+      var fore = spreads[i + 1];
+      next.style.background = grounds[fore.dataset.ground];
+      next.style.color = fore.dataset.ink === "cream" ? "#fff6e4" : "#16120c";
+      next.querySelector("span").textContent = labels[i + 1];
+      next.setAttribute("aria-label", "Next page, " + labels[i + 1]);
+    }
+    var here = spreads[i].dataset.section;
+    tabs.forEach(function (t) {
+      if (t.dataset.section === here) t.setAttribute("aria-current", "true");
+      else t.removeAttribute("aria-current");
+    });
+  }
+
+  function isolate() {
+    var i = index();
+    for (var n = 0; n < spreads.length; n++) spreads[n].inert = n !== i;
+    if (spreads[i].id !== "record") stopSound();
+  }
+
+  function finish() {
+    if (sheet) return;
+    if (pendingLeft !== null && deck.clientWidth && Math.abs(deck.scrollLeft - pendingLeft) > 3) return;
+    var i = index();
+    var id = spreads[i].id;
+    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+    pendingLeft = null;
+    paint();
+    isolate();
+    if (quiet || i === lastSaid) return;
+    lastSaid = i;
+    status.textContent = labels[i] + ", " + (i + 1) + " of " + spreads.length;
+  }
+
+  /* how: "load" on first paint and on Back. A turn of one sheet glides.
+     A jump of more than one sheet cuts, so the grounds in between are never run past the eye. */
+  function go(id, how) {
+    if (id === "contents") { if (!sheet) openSheet(how === "load"); return; }
+    var el = document.getElementById(id);
+    if (!el) return;
+    var i = spreads.indexOf(el);
+    if (i < 0) return;
+    if (id === "contents") { if (!sheet) openSheet(how === "load"); return; }
+    if (sheet) { closeSheet(i); return; }
+    if (how !== "load") quiet = false;
+    el.inert = false;
+    var far = Math.abs(i - index()) > 1;
+    var howNow = how === "load" || far ? "instant" : behavior();
+    var tries = 0;
+    function apply() {
+      var w = deck.clientWidth;
+      if (!w && tries < 30) {
+        tries += 1;
+        requestAnimationFrame(apply);
+        return;
+      }
+      pendingLeft = i * (w || 1);
+      deck.scrollTo({ left: pendingLeft, behavior: howNow });
+      if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+      if (how !== "load") {
+        var head = el.querySelector("h1, h2");
+        var target = head || el;
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
+      if (Math.abs(deck.scrollLeft - pendingLeft) < 2) finish();
+      else if (howNow === "instant") requestAnimationFrame(finish);
+    }
+    apply();
+  }
+
+  prev.addEventListener("click", function () {
+    var i = index();
+    if (i > 0) go(spreads[i - 1].id);
+  });
+
+  next.addEventListener("click", function () {
+    var i = index();
+    if (i < spreads.length - 1) go(spreads[i + 1].id);
+  });
+
+  /* A printed line that points at a sheet: contents, fore-edge, running head, folio.
+     These are jumps, so the browser's Back returns to the sheet you left. */
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("a[href^='#']");
+    if (!a || a.classList.contains("skip")) return;
+    var id = a.getAttribute("href").slice(1);
+    if (!document.getElementById(id)) return;
+    e.preventDefault();
+    if (spreads[index()].id !== id) history.pushState(null, "", "#" + id);
+    go(id);
+  });
+
+  window.addEventListener("popstate", function () {
+    var id = location.hash.slice(1) || "cover";
+    go(id, "load");
+  });
+
+  deck.addEventListener("pointerdown", function (e) {
+    if (sheet || e.pointerType === "touch" || e.button !== 0) return;
+    if (e.target.closest("a, button, .prose, .marginalia, .plate, table, .table-wrap, .spec, .transcript, .say")) return;
+    drag = { x: e.clientX, left: deck.scrollLeft, moved: false, id: e.pointerId };
+    try { deck.setPointerCapture(e.pointerId); } catch (err) {}
+    deck.style.scrollSnapType = "none";
+    deck.style.scrollBehavior = "auto";
+  });
+
+  deck.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 6) {
+      drag.moved = true;
+      deck.classList.add("is-dragging");
+    }
+    if (drag.moved) deck.scrollLeft = drag.left - dx;
+  });
+
+  function endDrag(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    var moved = drag.moved;
+    drag = null;
+    deck.classList.remove("is-dragging");
+    deck.style.scrollSnapType = "";
+    deck.style.scrollBehavior = "";
+    if (!moved) return;
+    quiet = false;
+    var i = index();
+    pendingLeft = i * deck.clientWidth;
+    var howNow = behavior();
+    deck.scrollTo({ left: pendingLeft, behavior: howNow });
+    if (howNow === "instant" || Math.abs(deck.scrollLeft - pendingLeft) < 2) finish();
+  }
+
+  deck.addEventListener("pointerup", endDrag);
+  deck.addEventListener("pointercancel", endDrag);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); if (sheet) closeSheet(here); else openSheet(); return; }
+    if (sheet) {
+      var on = e.target.closest && e.target.closest(".spread");
+      if (on && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); closeSheet(spreads.indexOf(on)); }
+      return;
+    }
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.target.closest("input, textarea, select")) return;
+    var region = e.target.closest(".table-wrap");
+    if (region && region.scrollWidth > region.clientWidth + 1) return;
+    e.preventDefault();
+    var i = index() + (e.key === "ArrowRight" ? 1 : -1);
+    i = Math.max(0, Math.min(spreads.length - 1, i));
+    go(spreads[i].id);
+  });
+
+  function onSettle() {
+    if (pendingLeft !== null && Math.abs(deck.scrollLeft - pendingLeft) > 3) return;
+    finish();
+  }
+
+  document.querySelector(".skip").addEventListener("click", function (e) {
+    e.preventDefault();
+    go("contents");
+  });
+
+  if ("onscrollend" in window) deck.addEventListener("scrollend", onSettle);
+  else {
+    var timer = 0;
+    deck.addEventListener("scroll", function () {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(onSettle, 80);
+    });
+  }
+
+  deck.addEventListener("scroll", paint, { passive: true });
+
+  /* The record: one mark, one rule. Nothing else appears when it starts. */
+  var sound = document.getElementById("wind");
+  var play = document.getElementById("play");
+  var pos = document.getElementById("pos");
+
+  function setMark(on) {
+    play.textContent = on ? "Stop" : "Play";
+    play.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  function stopSound() {
+    if (!sound || sound.paused) return;
+    sound.pause();
+    sound.currentTime = 0;
+    pos.style.width = "0";
+    setMark(false);
+  }
+
+  play.addEventListener("click", function () {
+    if (sound.paused) {
+      sound.play().then(function () { setMark(true); }).catch(function () { setMark(false); });
+    } else stopSound();
+  });
+
+  sound.addEventListener("timeupdate", function () {
+    if (reduce.matches || !sound.duration) return;
+    pos.style.width = (100 * sound.currentTime / sound.duration).toFixed(1) + "%";
+  });
+
+  sound.addEventListener("ended", function () {
+    sound.currentTime = 0;
+    pos.style.width = "0";
+    setMark(false);
+  });
+
+  var start = location.hash.slice(1);
+  if (start && document.getElementById(start)) go(start, "load");
+  else {
+    history.replaceState(null, "", "#cover");
+    paint();
+    isolate();
+  }
+</script>
+</body>
+</html>

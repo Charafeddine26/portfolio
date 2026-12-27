@@ -41,6 +41,8 @@ TypeScript imports use explicit `.ts`/`.tsx` extensions, and `erasableSyntaxOnly
 
 ## Design rules
 
+Read `docs/BIBLE.md` first: the idea, the decisions already made and by whom, what content is real, and what is next. Update it when any of those change.
+
 `docs/superpowers/specs/2026-12-03-magazine-philosophy.md` governs anything visible; read it before changing UI. `docs/superpowers/plans/2026-12-03-magazine-navigation-build-plan.md` has the navigation behaviour and the decisions not to reopen. It treats the sketch `.superpowers/sketches/a7b.html` (gitignored, local only) as the source of truth. The essentials:
 
 - It must look like one printed object, never a web app: no navbar, cards, pills, drawers, search box, foreign embeds or vertical scrolling within a sheet. The fore-edge tabs are the only persistent element.
