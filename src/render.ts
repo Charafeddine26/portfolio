@@ -246,7 +246,9 @@ function renderPosterSpread(page: Page, block: PosterBlock, cream: boolean): HTM
       ),
       h('div', { class: block.bandColor === 'red' ? 'redband' : 'blueband' }, h('p', {}, block.bandText ?? '')),
       h('h1', { class: 'word' }, block.word ?? ''),
-      lines('stamp', block.stamp ?? ''),
+      block.notice
+        ? h('div', { class: 'notice' }, h('p', {}, block.notice))
+        : lines('stamp', block.stamp ?? ''),
       folio(page),
     )
   }

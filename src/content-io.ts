@@ -168,6 +168,7 @@ function normalizeLeaf(block: LeafBlock): LeafBlock {
         ...(block.bandColor ? { bandColor: block.bandColor } : {}),
         ...(block.bandText ? { bandText: oneLine(block.bandText) } : {}),
         ...(block.stamp ? { stamp: oneLine(block.stamp) } : {}),
+        ...(block.notice ? { notice: oneLine(block.notice) } : {}),
         ...(block.date ? { date: oneLine(block.date) } : {}),
         ...(block.aside ? { aside: oneLine(block.aside) } : {}),
       }

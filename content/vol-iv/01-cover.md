@@ -26,4 +26,5 @@ blocks:
     bandColor: blue
     bandText: Journal · Reviews · The year · Work
     stamp: Reading | room | 3 Dec 26 | Uncut
+    notice: Work in progress
 ---

@@ -626,10 +626,16 @@ function PosterEditor({ block, onChange }: { block: PosterBlock; onChange: (b: P
         <input value={block.bandText ?? ''} onChange={(e) => onChange({ ...block, bandText: e.target.value })} />
       </label>
       {block.variant === 'cover' ? (
+        <>
         <label className="control">
           Stamp (split lines with “ | ”)
           <input value={block.stamp ?? ''} onChange={(e) => onChange({ ...block, stamp: e.target.value })} />
         </label>
+        <label className="control">
+          Diagonal band (cover only, replaces the stamp)
+          <input value={block.notice ?? ''} onChange={(e) => onChange({ ...block, notice: e.target.value })} />
+        </label>
+        </>
       ) : (
         <>
           <label className="control">

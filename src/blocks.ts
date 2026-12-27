@@ -110,6 +110,8 @@ export interface PosterBlock {
   bandColor?: 'blue' | 'red' | 'green' | 'yellow'
   bandText?: string
   stamp?: string
+  /** Cover only: a diagonal band across the sheet. It replaces the stamp. */
+  notice?: string
   date?: string
   aside?: string
 }

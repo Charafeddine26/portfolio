@@ -297,6 +297,36 @@ html[data-nav="edge"] .thumb {
 
 /* ---------- Cover & Openers (desktop composition untouched) ---------- */
 .cover { background: var(--red); color: var(--cream); overflow: clip; }
+
+/* A diagonal band across the cover, set in the display face. */
+.notice {
+  position: absolute;
+  z-index: 2;
+  inset: 0 calc(var(--edge) + var(--thumb)) 0 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.notice p {
+  position: absolute;
+  left: 50%;
+  top: 33.5%;
+  box-sizing: border-box;
+  width: 120%;
+  margin: 0;
+  padding: 0.05em 0 0.13em;
+  transform: translate(-50%, -50%) rotate(-9deg);
+  background: var(--ink);
+  color: var(--yellow);
+  font-family: var(--serif);
+  font-weight: 400;
+  font-synthesis: none;
+  font-size: min(12.4vw, 24vh);
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-align: center;
+  white-space: nowrap;
+}
 .opener { background: var(--green); color: var(--ink); overflow: clip; }
 .opener.blue { background: var(--blue); color: var(--cream); }
 
@@ -1594,6 +1624,13 @@ html[data-nav="edge"] .thumb {
 @media (max-width: 850px) and (orientation: portrait) {
   /* The name takes the whole sheet here; the stamp is also on the colophon. */
   .cover .stamp { display: none; }
+
+  .notice p {
+    top: 50%;
+    width: 300%;
+    transform: translate(-50%, -50%) rotate(-54deg);
+    font-size: min(8.6vh, 17.5vw);
+  }
 
   .cover .word,
   .opener .word {
