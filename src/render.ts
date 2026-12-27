@@ -1,4 +1,21 @@
-import { mediaUrl } from './media.ts'
+import type {
+  AudioBlock,
+  Block,
+  ColophonMetaBlock,
+  FactsBlock,
+  HeaderBlock,
+  IndexNavBlock,
+  LeafBlock,
+  PlateBlock,
+  PosterBlock,
+  ProseBlock,
+  RankedListBlock,
+  SourceBlock,
+  SplitBlock,
+  TranscriptBlock,
+} from './blocks.ts'
+import { createCountdownElement } from './countdown.ts'
+import { mediaUrl, type MediaResolver } from './media.ts'
 import type { Album, Page } from './pages.ts'
 
 const INK: Record<string, string> = {
@@ -12,6 +29,11 @@ const INK: Record<string, string> = {
 const PAL = ['ybk', 'rpk', 'bry', 'gyk', 'kyr', 'prb', 'bpk', 'yrk', 'gpb', 'rky']
 
 type Child = Node | string
+
+export interface RenderOptions {
+  resolveMedia?: MediaResolver
+  issue?: string
+}
 
 function h(tag: string, attrs: Record<string, string | undefined> = {}, ...children: Child[]): HTMLElement {
   const node = document.createElement(tag)
@@ -54,7 +76,7 @@ function lines(className: string, value: string): HTMLElement {
 }
 
 function spread(page: Page, ...children: Child[]): HTMLElement {
-  const node = h(
+  return h(
     'section',
     {
       class: spreadClass(page),
@@ -69,21 +91,25 @@ function spread(page: Page, ...children: Child[]): HTMLElement {
     },
     ...children,
   )
-  return node
 }
 
 function spreadClass(page: Page): string {
   if (page.kind === 'cover') return 'spread cover'
   if (page.kind === 'opener') return page.ground === 'blue' ? 'spread opener blue' : 'spread opener'
-  if (page.kind === 'reading') return page.fields.conthead ? 'spread reading cont' : 'spread reading'
+  if (page.kind === 'reading' && page.form !== 'custom') {
+    const hasConthead = page.blocks.some((b) => b.type === 'prose' && Boolean(b.conthead))
+    return hasConthead ? 'spread reading cont' : 'spread reading'
+  }
   if (page.form === 'book') return 'spread album book'
   if (page.form === 'film') return 'spread film'
   if (page.form === 'painting') return 'spread painting'
   if (page.form === 'year') return 'spread year'
+  if (page.form === 'year-crate') return 'spread year-crate'
   if (page.form === 'year-list') return page.ground === 'yellow' ? 'spread year list yellow' : 'spread year list'
   if (page.form === 'record') return 'spread record'
   if (page.form === 'work') return page.fields.tone ? `spread work ${page.fields.tone}` : 'spread work'
-  return 'spread colophon'
+  if (page.kind === 'colophon') return 'spread colophon'
+  return 'spread composable'
 }
 
 function marginText(token: string, page: Page, pages: Page[], index: number): string {
@@ -94,12 +120,22 @@ function marginText(token: string, page: Page, pages: Page[], index: number): st
   return token
 }
 
-function sleeveStyle(rank: number): string {
-  const code = PAL[rank % PAL.length] ?? 'ybk'
+function sleeveStyle(rank: number, custom?: string): string {
+  const code = custom && custom.length >= 3 ? custom : (PAL[Math.abs(rank) % PAL.length] ?? 'ybk')
   return `--a:${INK[code[0] ?? 'y']};--b:${INK[code[1] ?? 'b']};--c:${INK[code[2] ?? 'k']}`
 }
 
-export function renderIssue(deck: HTMLElement, pages: Page[]): void {
+function safeMediaUrl(name: string, options?: RenderOptions): string {
+  if (!name) return ''
+  if (options?.resolveMedia) return options.resolveMedia(name)
+  try {
+    return mediaUrl(name, options?.issue)
+  } catch {
+    return ''
+  }
+}
+
+export function renderIssue(deck: HTMLElement, pages: Page[], options?: RenderOptions): void {
   const press = pages[0]?.fields.press ?? 'Uncut'
   deck.append(
     h(
@@ -111,7 +147,7 @@ export function renderIssue(deck: HTMLElement, pages: Page[]): void {
       h('i', { class: 'reg', 'aria-hidden': 'true' }),
     ),
   )
-  pages.forEach((page, index) => deck.append(renderPage(page, pages, index)))
+  pages.forEach((page, index) => deck.append(renderPage(page, pages, index, options)))
   const bar = h('span', { class: 'bar', 'aria-hidden': 'true' })
   for (const color of ['--red', '--yellow', '--blue', '--green', '--ink', '--paper']) {
     bar.append(h('i', { style: `background:var(${color})` }))
@@ -128,180 +164,348 @@ export function renderIssue(deck: HTMLElement, pages: Page[]): void {
   )
 }
 
-export function renderPage(page: Page, pages: Page[], index: number): HTMLElement {
-  if (page.kind === 'cover') return renderCover(page)
-  if (page.kind === 'opener') return renderOpener(page)
-  if (page.kind === 'reading') return renderReading(page, pages, index)
-  if (page.form === 'book' || page.form === 'film') return renderReview(page)
-  if (page.form === 'painting') return renderPainting(page)
-  if (page.form === 'year') return renderYear(page, pages)
-  if (page.form === 'year-list') return renderYearList(page, pages, index)
-  if (page.form === 'record') return renderRecord(page)
-  if (page.form === 'work') return renderWork(page)
-  return renderColophon(page)
+export function renderPage(page: Page, pages: Page[], index: number, options?: RenderOptions): HTMLElement {
+  const cream = page.ink === 'cream'
+  if (page.layout === 'poster') {
+    const posterBlock = page.blocks.find((b): b is PosterBlock => b.type === 'poster')
+    if (posterBlock) {
+      return renderPosterSpread(page, posterBlock, cream)
+    }
+  }
+
+  if (page.form === 'year-crate') {
+    const listBlock = page.blocks.find((b): b is RankedListBlock => b.type === 'ranked-list')
+    const countdown = createCountdownElement({
+      title: page.title,
+      items: listBlock?.items ?? [],
+      resolveImage: (name) => safeMediaUrl(name, options),
+    })
+    return spread(
+      page,
+      crops(cream),
+      h('div', { class: 'sheet cd-page-sheet' }, run(page), countdown),
+    )
+  }
+
+  const sheetChildren: Child[] = []
+  const isColophon = page.kind === 'colophon'
+  const band = page.fields.band
+  const hasSideBand = page.kind === 'reading' && (band === 'green' || band === 'blue')
+
+  sheetChildren.push(run(page))
+  if (isColophon) {
+    sheetChildren.push(h('i', { class: 'mark', 'aria-hidden': 'true' }))
+  }
+
+  for (const block of page.blocks) {
+    sheetChildren.push(renderBlock(block, page, pages, index, options))
+  }
+
+  const spreadChildren: Child[] = []
+  if (hasSideBand) {
+    const bandClass = band === 'blue' ? 'greenband blue' : 'greenband'
+    spreadChildren.push(h('div', { class: bandClass, 'aria-hidden': 'true' }))
+  }
+  spreadChildren.push(crops(cream))
+  if (isColophon) {
+    const regs = h('div', { class: 'regs', 'aria-hidden': 'true' })
+    for (let i = 0; i < 4; i++) regs.append(h('i'))
+    spreadChildren.push(regs)
+  }
+  spreadChildren.push(h('div', { class: 'sheet' }, ...sheetChildren))
+  spreadChildren.push(folio(page))
+  return spread(page, ...spreadChildren)
 }
 
-function openerMeta(page: Page): HTMLElement {
-  const node = h('p', { class: 'meta' })
-  node.append(page.fields.date ?? '')
-  node.append(document.createElement('br'))
-  node.append(`${page.fields.head ?? ''} · ${page.folio}`)
-  return node
-}
+function renderPosterSpread(page: Page, block: PosterBlock, cream: boolean): HTMLElement {
+  const replaceTokens = (val?: string): string =>
+    (val ?? '').replace(/\{folio\}/g, page.folio).replace(/\{head\}/g, page.fields.head ?? '')
 
-function trackfacts(page: Page): HTMLElement {
-  const node = h('p', { class: 'trackfacts' })
-  node.append(page.fields.track ?? '')
-  node.append(document.createElement('br'))
-  node.append(page.fields.credit ?? '')
-  return node
-}
+  if (block.variant === 'cover') {
+    return spread(
+      page,
+      crops(cream),
+      h(
+        'header',
+        { class: 'yellowbar' },
+        h('span', {}, replaceTokens(block.topLeft)),
+        h('span', { 'data-head': '' }, h('span', { lang: 'ja' }, replaceTokens(block.topCenter))),
+        h('span', {}, replaceTokens(block.topRight)),
+      ),
+      h('div', { class: block.bandColor === 'red' ? 'redband' : 'blueband' }, h('p', {}, block.bandText ?? '')),
+      h('h1', { class: 'word' }, block.word ?? ''),
+      lines('stamp', block.stamp ?? ''),
+      folio(page),
+    )
+  }
 
-function renderCover(page: Page): HTMLElement {
+  const meta = h('p', { class: 'meta' })
+  meta.append(block.date ?? '')
+  meta.append(document.createElement('br'))
+  meta.append(`${page.fields.head ?? ''} · ${page.folio}`)
+
   return spread(
     page,
-    crops(true),
+    crops(cream),
     h(
       'header',
       { class: 'yellowbar' },
-      h('span', {}, page.fields.volume ?? ''),
-      h('span', { 'data-head': '' }, h('span', { lang: 'ja' }, page.fields.ja ?? '')),
-      h('span', {}, page.fields.year ?? ''),
+      h('span', { lang: 'ja' }, replaceTokens(block.topLeft)),
+      h('span', { 'data-head': '' }, replaceTokens(block.topCenter)),
+      h('span', {}, replaceTokens(block.topRight || page.folio)),
     ),
-    h('div', { class: 'blueband' }, h('p', {}, page.fields.band ?? '')),
-    h('h1', { class: 'word' }, page.fields.word ?? ''),
-    lines('stamp', page.fields.stamp ?? ''),
-    folio(page),
-  )
-}
-
-function renderOpener(page: Page): HTMLElement {
-  return spread(
-    page,
-    crops(page.ink === 'cream'),
-    h(
-      'header',
-      { class: 'yellowbar' },
-      h('span', { lang: 'ja' }, page.fields.ja ?? ''),
-      h('span', { 'data-head': '' }, page.fields.head ?? ''),
-      h('span', {}, page.folio),
-    ),
-    h('div', { class: 'redband' }, h('p', {}, page.fields.band ?? '')),
+    h('div', { class: block.bandColor === 'blue' ? 'blueband' : 'redband' }, h('p', {}, block.bandText ?? '')),
     h(
       'div',
       { class: 'plate' },
       h('i', { class: 'mark', 'aria-hidden': 'true' }),
-      openerMeta(page),
+      meta,
       h('p', { class: 'plate-title' }, page.title),
-      h('p', { class: 'aside' }, page.fields.aside ?? ''),
+      h('p', { class: 'aside' }, block.aside ?? ''),
     ),
-    h('p', { class: 'word', 'aria-hidden': 'true' }, page.fields.word ?? ''),
+    h('p', { class: 'word', 'aria-hidden': 'true' }, block.word ?? ''),
     folio(page),
   )
 }
 
-function renderReading(page: Page, pages: Page[], index: number): HTMLElement {
-  const column = h('div')
-  if (page.fields.heading) column.append(h('h2', {}, page.fields.heading))
-  if (page.fields.conthead) column.append(h('p', { class: 'conthead' }, page.fields.conthead))
-  page.prose.forEach((text, proseIndex) => {
+function renderBlock(block: Block, page: Page, pages: Page[], index: number, options?: RenderOptions): HTMLElement {
+  if (block.type === 'split') return renderSplit(block, page, pages, index, options)
+  return renderLeaf(block, page, pages, index, options)
+}
+
+function renderSplit(block: SplitBlock, page: Page, pages: Page[], index: number, options?: RenderOptions): HTMLElement {
+  const ratioMap: Record<SplitBlock['ratio'], string> = {
+    '1:1': 'minmax(0, 1fr) minmax(0, 1fr)',
+    '1.1:1': 'minmax(0, 1.1fr) minmax(0, 1fr)',
+    '1:1.15': 'minmax(0, 1fr) minmax(0, 1.15fr)',
+    '1.4:1': 'minmax(0, 1.4fr) minmax(0, 1fr)',
+  }
+  const leftCol = h('div', { class: 'split-col' }, ...block.left.map((b) => renderLeaf(b, page, pages, index, options)))
+  const rightCol = h('div', { class: 'split-col' }, ...block.right.map((b) => renderLeaf(b, page, pages, index, options)))
+  return h(
+    'div',
+    {
+      class: 'split-cols',
+      style: `--split-cols:${ratioMap[block.ratio] ?? 'minmax(0, 1fr) minmax(0, 1fr)'};--split-align:${block.align ?? 'start'}`,
+    },
+    leftCol,
+    rightCol,
+  )
+}
+
+function renderLeaf(block: LeafBlock, page: Page, pages: Page[], index: number, options?: RenderOptions): HTMLElement {
+  switch (block.type) {
+    case 'header':
+      return renderHeaderBlock(block, page, pages, index)
+    case 'prose':
+      return renderProseBlock(block, page, pages, index)
+    case 'ranked-list':
+      return renderRankedListBlock(block, options)
+    case 'facts':
+      return renderFactsBlock(block)
+    case 'plate':
+      return renderPlateBlock(block, options)
+    case 'audio':
+      return renderAudioBlock(block, options)
+    case 'transcript':
+      return renderTranscriptBlock(block)
+    case 'source':
+      return renderSourceBlock(block)
+    case 'index-nav':
+      return renderIndexNavBlock(block, pages, index)
+    case 'colophon-meta':
+      return renderColophonMetaBlock(block)
+    case 'poster':
+      return h('div', {})
+  }
+}
+
+function renderHeaderBlock(block: HeaderBlock, page: Page, pages: Page[], index: number): HTMLElement {
+  const wrap = h('div', { class: 'blk-header' })
+  if (block.kicker) wrap.append(h('p', { class: 'kicker' }, block.kicker))
+  if (block.say) wrap.append(h('p', { class: 'say' }, block.say))
+  if (block.title) wrap.append(h('h2', {}, block.title))
+  if (block.conthead) {
+    let text = block.conthead
+    if (text === '{auto}') {
+      const listBlock = page.blocks.find((b): b is RankedListBlock => b.type === 'ranked-list')
+      const first = listBlock?.items[0]?.rank
+      const last = listBlock?.items[listBlock.items.length - 1]?.rank
+      text = `${page.title} · ${first ?? ''} to ${last ?? ''} · Continued from ${pages[index - 1]?.folio ?? ''}`
+    }
+    wrap.append(h('p', { class: 'conthead' }, text))
+  }
+  if (block.bar) wrap.append(h('p', { class: 'yearbar' }, block.bar))
+  return wrap
+}
+
+function renderProseBlock(block: ProseBlock, page: Page, pages: Page[], index: number): HTMLElement {
+  const column = h('div', { class: block.dropCap === false ? 'blk-prose no-drop' : 'blk-prose' })
+  if (block.heading) column.append(h('h2', {}, block.heading))
+  if (block.conthead) column.append(h('p', { class: 'conthead' }, block.conthead))
+  block.paragraphs.forEach((text, proseIndex) => {
     const paragraph = h('p', { class: 'prose' }, text)
-    if (page.fields.end === 'true' && proseIndex === page.prose.length - 1) {
+    if (block.endMark && proseIndex === block.paragraphs.length - 1) {
       paragraph.append(h('span', { class: 'end', 'aria-hidden': 'true' }))
     }
     column.append(paragraph)
   })
-  const aside = h('aside', { class: 'marginalia' })
-  for (const token of page.margins) aside.append(h('p', {}, marginText(token, page, pages, index)))
-  const bandClass = page.fields.band === 'blue' ? 'greenband blue' : 'greenband'
-  return spread(
-    page,
-    h('div', { class: bandClass, 'aria-hidden': 'true' }),
-    crops(false),
-    h('div', { class: 'sheet' }, run(page), h('div', { class: 'read' }, column, aside)),
-    folio(page),
-  )
+  if (block.margins.length > 0) {
+    const aside = h('aside', { class: 'marginalia' })
+    for (const token of block.margins) aside.append(h('p', {}, marginText(token, page, pages, index)))
+    return h('div', { class: 'read' }, column, aside)
+  }
+  return column
 }
 
-function renderReview(page: Page): HTMLElement {
-  const facts = h('dl', { class: 'facts' })
-  for (const fact of page.facts) facts.append(h('div', {}, h('dt', {}, fact.dt), h('dd', {}, fact.dd)))
-  return spread(
-    page,
-    crops(page.ink === 'cream'),
-    h(
-      'div',
-      { class: 'sheet' },
-      run(page),
-      h('p', { class: 'kicker' }, page.fields.kicker ?? ''),
-      h('h2', {}, page.title),
-      h('div', { class: 'split' }, h('p', { class: 'prose' }, page.prose[0] ?? ''), facts),
-    ),
-    folio(page),
-  )
-}
-
-function renderPainting(page: Page): HTMLElement {
-  return spread(
-    page,
-    crops(true),
-    h(
-      'div',
-      { class: 'sheet' },
-      run(page),
+function renderRankedListBlock(block: RankedListBlock, options?: RenderOptions): HTMLElement {
+  const colsClass = block.columns === 1 ? 'albums cols-1' : 'albums'
+  const aspectClass = block.mediaAspect && block.mediaAspect !== 'square' ? ` aspect-${block.mediaAspect}` : ''
+  const albums = h('div', { class: colsClass })
+  for (const item of block.items) {
+    const src = item.image ? safeMediaUrl(item.image, options) : ''
+    const sleeve = src
+      ? h(
+          'div',
+          { class: `sleeve sm has-img${aspectClass}` },
+          h('img', { src, alt: item.alt || `${item.title} cover`, draggable: 'false' }),
+        )
+      : h('div', {
+          class: `sleeve sm${aspectClass}`,
+          style: sleeveStyle(item.rank, item.palette),
+          role: 'img',
+          'aria-label': item.alt || 'Sleeve, drawn for this sheet.',
+        })
+    albums.append(
       h(
-        'div',
-        { class: 'pair' },
+        'article',
+        { class: block.showRank === false ? 'alb no-rank' : 'alb' },
+        ...(block.showRank === false ? [] : [h('p', { class: 'rank' }, String(item.rank).padStart(2, '0'))]),
+        sleeve,
         h(
           'div',
           {},
-          h('p', { class: 'kicker' }, page.fields.kicker ?? ''),
-          h('h2', {}, page.title),
-          h('p', { class: 'prose' }, page.prose[0] ?? ''),
-        ),
-        h(
-          'figure',
-          { class: 'pic' },
-          h('img', {
-            src: mediaUrl(page.fields.image ?? ''),
-            alt: page.fields.alt ?? '',
-            draggable: 'false',
-          }),
-          h(
-            'figcaption',
-            {},
-            h('span', {}, page.fields.plate ?? ''),
-            h('span', {}, page.fields.caption ?? ''),
-          ),
+          h('p', { class: 'alb-t' }, item.title),
+          h('p', { class: 'alb-r' }, [item.creator, item.year].filter(Boolean).join(' · ')),
+          h('p', { class: 'alb-n' }, item.note),
         ),
       ),
-    ),
-    folio(page),
+    )
+  }
+  return albums
+}
+
+function renderFactsBlock(block: FactsBlock): HTMLElement {
+  const cls = block.variant === 'spec' ? 'spec' : block.variant === 'credits' ? 'credits' : 'facts'
+  const dl = h('dl', { class: cls })
+  for (const row of block.rows) {
+    if (block.variant === 'credits') {
+      dl.append(h('dt', {}, row.key), h('dd', {}, row.value))
+    } else {
+      dl.append(h('div', {}, h('dt', {}, row.key), h('dd', {}, row.value)))
+    }
+  }
+  return dl
+}
+
+function renderPlateBlock(block: PlateBlock, options?: RenderOptions): HTMLElement {
+  const src = block.image ? safeMediaUrl(block.image, options) : ''
+  if (!src && block.fallbackSleeve) {
+    return h(
+      'div',
+      { class: 'blk-plate' },
+      h('div', {
+        class: 'sleeve',
+        style: block.sleevePalette ? sleeveStyle(0, block.sleevePalette) : undefined,
+        role: 'img',
+        'aria-label': block.alt ?? '',
+      }),
+      h('p', { class: 'capline' }, h('span', {}, block.plateLabel ?? ''), h('span', {}, block.caption ?? '')),
+    )
+  }
+  const aspectClass = block.aspect && block.aspect !== 'auto' ? ` aspect-${block.aspect}` : ''
+  const fitClass = block.fit === 'contain' ? ' fit-contain' : ''
+  const imgNode = src
+    ? h('img', { src, alt: block.alt ?? '', draggable: 'false' })
+    : h('div', { class: 'pic-placeholder' }, 'No image selected')
+  return h(
+    'figure',
+    { class: `pic${aspectClass}${fitClass}` },
+    imgNode,
+    h('figcaption', {}, h('span', {}, block.plateLabel ?? ''), h('span', {}, block.caption ?? '')),
   )
 }
 
-function renderYear(page: Page, pages: Page[]): HTMLElement {
-  const albums = collectAlbums(pages)
-  const mid = Math.ceil(albums.length / 2)
-  return spread(
-    page,
-    crops(false),
+function renderAudioBlock(block: AudioBlock, options?: RenderOptions): HTMLElement {
+  const src = block.audio ? safeMediaUrl(block.audio, options) : ''
+  const trackfacts = h('p', { class: 'trackfacts' })
+  trackfacts.append(block.track ?? '')
+  trackfacts.append(document.createElement('br'))
+  trackfacts.append(block.credit ?? '')
+  return h(
+    'div',
+    { class: 'audio-block', 'data-audio-block': '' },
     h(
       'div',
-      { class: 'sheet' },
-      run(page),
-      h('h2', {}, page.title),
-      h('p', { class: 'yearbar' }, page.fields.bar ?? ''),
-      h(
-        'div',
-        { class: 'twenty' },
-        albumNav(albums.slice(0, mid)),
-        albumNav(albums.slice(mid)),
-      ),
-      totals(page),
+      { class: 'playrow' },
+      h('button', { class: 'playmark', type: 'button', 'data-audio-play': '', 'aria-pressed': 'false' }, 'Play'),
+      trackfacts,
     ),
-    folio(page),
+    h('div', { class: 'inkrule', 'aria-hidden': 'true' }, h('i', { 'data-audio-rule': '' })),
+    h('audio', { 'data-audio-el': '', src, preload: 'none' }),
   )
+}
+
+function renderTranscriptBlock(block: TranscriptBlock): HTMLElement {
+  const wrap = h('div', { class: 'blk-transcript' })
+  wrap.append(h('pre', { class: 'transcript', 'aria-label': block.plateLabel || 'Transcript figure' }, block.text))
+  if (block.plateLabel || block.caption) {
+    wrap.append(h('p', { class: 'capline' }, h('span', {}, block.plateLabel ?? ''), h('span', {}, block.caption ?? '')))
+  }
+  return wrap
+}
+
+function renderSourceBlock(block: SourceBlock): HTMLElement {
+  const valNode = block.url
+    ? h('a', { href: block.url, target: '_blank', rel: 'noopener noreferrer', class: 'source-link' }, block.value)
+    : h('span', {}, block.value)
+  return h(
+    'p',
+    { class: 'source' },
+    h('span', {}, block.label || 'Source'),
+    h('span', { class: 'dots', 'aria-hidden': 'true' }),
+    valNode,
+  )
+}
+
+function renderIndexNavBlock(block: IndexNavBlock, pages: Page[], pageIndex: number): HTMLElement {
+  const items: { album: Album; id: string; folio: string }[] = []
+  for (let i = pageIndex + 1; i < pages.length; i++) {
+    const page = pages[i]
+    if (!page || page.section !== block.targetSection || !page.continues) break
+    for (const blk of page.blocks) {
+      if (blk.type === 'ranked-list') {
+        for (const item of blk.items) {
+          items.push({
+            album: { rank: item.rank, artist: item.creator, title: item.title, year: item.year, note: item.note },
+            id: page.id,
+            folio: page.folio,
+          })
+        }
+      }
+    }
+  }
+  const mid = Math.ceil(items.length / 2)
+  const wrap = h('div', { class: 'blk-index-nav' })
+  wrap.append(h('div', { class: 'twenty' }, albumNav(items.slice(0, mid)), albumNav(items.slice(mid))))
+  if (block.totals.length > 0) {
+    const totals = h('p', { class: 'totals' })
+    for (const row of block.totals) {
+      totals.append(h('span', {}, row.key, h('strong', {}, row.value)))
+    }
+    wrap.append(totals)
+  }
+  return wrap
 }
 
 function albumNav(items: { album: Album; id: string; folio: string }[]): HTMLElement {
@@ -326,158 +530,7 @@ function albumNav(items: { album: Album; id: string; folio: string }[]): HTMLEle
   return nav
 }
 
-function collectAlbums(pages: Page[]): { album: Album; id: string; folio: string }[] {
-  const items: { album: Album; id: string; folio: string }[] = []
-  for (const page of pages) {
-    if (page.section !== 'year' || page.form !== 'year-list') continue
-    for (const album of page.albums) items.push({ album, id: page.id, folio: page.folio })
-  }
-  return items
-}
-
-function totals(page: Page): HTMLElement {
-  return h(
-    'p',
-    { class: 'totals' },
-    h('span', {}, 'Retained', h('strong', {}, page.fields.retained ?? '')),
-    h('span', {}, 'Returned', h('strong', {}, page.fields.returned ?? '')),
-  )
-}
-
-function renderYearList(page: Page, pages: Page[], index: number): HTMLElement {
-  const first = page.albums[0]?.rank
-  const last = page.albums[page.albums.length - 1]?.rank
-  const albums = h('div', { class: 'albums' })
-  for (const album of page.albums) {
-    albums.append(
-      h(
-        'article',
-        { class: 'alb' },
-        h('p', { class: 'rank' }, String(album.rank).padStart(2, '0')),
-        h('div', {
-          class: 'sleeve sm',
-          style: sleeveStyle(album.rank),
-          role: 'img',
-          'aria-label': 'Sleeve, drawn for this sheet.',
-        }),
-        h(
-          'div',
-          {},
-          h('p', { class: 'alb-t' }, album.title),
-          h('p', { class: 'alb-r' }, `${album.artist} · ${album.year}`),
-          h('p', { class: 'alb-n' }, album.note),
-        ),
-      ),
-    )
-  }
-  return spread(
-    page,
-    crops(false),
-    h(
-      'div',
-      { class: 'sheet' },
-      run(page),
-      h(
-        'p',
-        { class: 'conthead' },
-        `${page.title} · ${first ?? ''} to ${last ?? ''} · Continued from ${pages[index - 1]?.folio ?? ''}`,
-      ),
-      albums,
-    ),
-    folio(page),
-  )
-}
-
-function renderRecord(page: Page): HTMLElement {
-  return spread(
-    page,
-    crops(true),
-    h(
-      'div',
-      { class: 'sheet' },
-      run(page),
-      h('p', { class: 'kicker' }, page.fields.kicker ?? ''),
-      h('h2', {}, page.title),
-      h(
-        'div',
-        { class: 'rec' },
-        h(
-          'div',
-          {},
-          h('p', { class: 'prose' }, page.prose[0] ?? ''),
-          h(
-            'div',
-            { class: 'playrow' },
-            h('button', { class: 'playmark', id: 'play', type: 'button', 'aria-pressed': 'false' }, 'Play'),
-            trackfacts(page),
-          ),
-          h('div', { class: 'inkrule', 'aria-hidden': 'true' }, h('i', { id: 'pos' })),
-        ),
-        h(
-          'div',
-          {},
-          h('div', { class: 'sleeve', role: 'img', 'aria-label': page.fields.sleeve ?? '' }),
-          h(
-            'p',
-            { class: 'capline' },
-            h('span', {}, page.fields.plate ?? ''),
-            h('span', {}, page.fields.caption ?? ''),
-          ),
-        ),
-      ),
-      h('audio', { id: 'wind', src: mediaUrl(page.fields.audio ?? ''), preload: 'none' }),
-    ),
-    folio(page),
-  )
-}
-
-function renderWork(page: Page): HTMLElement {
-  const spec = h('dl', { class: 'spec' })
-  const rows: [string, string][] = [
-    ['What it is', page.fields.what ?? ''],
-    ['Runs on', page.fields.runs ?? ''],
-    ['What changed', page.fields.changed ?? ''],
-    ['Year', page.fields.year ?? ''],
-  ]
-  for (const [dt, dd] of rows) spec.append(h('div', {}, h('dt', {}, dt), h('dd', {}, dd)))
-  const sheet = h(
-    'div',
-    { class: 'sheet' },
-    run(page),
-    h('p', { class: 'kicker' }, page.fields.kicker ?? ''),
-    h(
-      'div',
-      { class: 'workgrid' },
-      h('div', {}, h('p', { class: 'say' }, page.fields.say ?? ''), h('h2', {}, page.title)),
-      spec,
-    ),
-  )
-  if (page.transcript) {
-    const figure = page.fields.figure ?? ''
-    const cut = figure.indexOf(' | ')
-    sheet.append(
-      h('pre', { class: 'transcript', 'aria-label': 'Figure 1, a run of tally' }, page.transcript),
-      h(
-        'p',
-        { class: 'capline' },
-        h('span', {}, cut < 0 ? figure : figure.slice(0, cut)),
-        h('span', {}, cut < 0 ? '' : figure.slice(cut + 3)),
-      ),
-    )
-  }
-  sheet.append(
-    h(
-      'p',
-      { class: 'source' },
-      h('span', {}, 'Source'),
-      h('span', { class: 'dots', 'aria-hidden': 'true' }),
-      h('span', {}, page.fields.source ?? ''),
-    ),
-  )
-  return spread(page, crops(false), sheet, folio(page))
-}
-
-function renderColophon(page: Page): HTMLElement {
+function renderColophonMetaBlock(block: ColophonMetaBlock): HTMLElement {
   const swatches = h('ul', { class: 'swatches' })
   for (const [name, tone] of [
     ['Red', 'red'],
@@ -490,51 +543,31 @@ function renderColophon(page: Page): HTMLElement {
     swatches.append(h('li', {}, h('i', { class: `swatch ${tone}`, 'aria-hidden': 'true' }), h('span', {}, name)))
   }
   const faces = h('dl', { class: 'faces' })
-  for (const [dt, key] of [
-    ['Display', 'display'],
-    ['Gothic', 'gothic'],
-    ['Column', 'column'],
-    ['Running head', 'running'],
-  ] as const) {
-    faces.append(h('div', {}, h('dt', {}, dt), h('dd', {}, page.fields[key] ?? '')))
+  for (const row of block.faces) {
+    faces.append(h('div', {}, h('dt', {}, row.key), h('dd', {}, row.value)))
   }
-  const regs = h('div', { class: 'regs', 'aria-hidden': 'true' })
-  for (let i = 0; i < 4; i++) regs.append(h('i'))
-  return spread(
-    page,
-    crops(false),
-    regs,
+  const credits = h('dl', { class: 'credits' })
+  for (const row of block.credits) {
+    credits.append(h('dt', {}, row.key), h('dd', {}, row.value))
+  }
+  return h(
+    'div',
+    { class: 'blk-colophon' },
+    h('h2', {}, block.heading || 'Imprint'),
+    swatches,
     h(
       'div',
-      { class: 'sheet' },
-      run(page),
-      h('i', { class: 'mark', 'aria-hidden': 'true' }),
-      h('h2', {}, 'Imprint'),
-      swatches,
+      { class: 'imprint-grid' },
       h(
         'div',
-        { class: 'imprint-grid' },
-        h(
-          'div',
-          { class: 'issue' },
-          h('p', { class: 'issue-name' }, page.fields.name ?? ''),
-          h('p', {}, page.fields.volume ?? ''),
-          h('p', {}, page.fields.date ?? ''),
-          lines('stamp ink', page.fields.stamp ?? ''),
-        ),
-        faces,
-        h(
-          'dl',
-          { class: 'credits' },
-          h('dt', {}, 'Plate 1'),
-          h('dd', {}, page.fields.plate ?? ''),
-          h('dt', {}, 'Sound'),
-          h('dd', {}, page.fields.sound ?? ''),
-          h('dt', {}, 'Copy'),
-          h('dd', {}, page.fields.copy ?? ''),
-        ),
+        { class: 'issue' },
+        h('p', { class: 'issue-name' }, block.name ?? ''),
+        h('p', {}, block.volume ?? ''),
+        h('p', {}, block.date ?? ''),
+        lines('stamp ink', block.stamp ?? ''),
       ),
+      faces,
+      credits,
     ),
-    folio(page),
   )
 }

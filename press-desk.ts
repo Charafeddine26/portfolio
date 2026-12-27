@@ -2,18 +2,31 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import { FILE_NAME, SLUG, validateDocs, type RawDoc } from './src/content-io.ts'
+import { FILE_NAME, SLUG, serializeDoc, validateDocs, type RawDoc } from './src/content-io.ts'
+import { parsePage } from './src/pages.ts'
+import { SHEET_PRESETS } from './src/blocks.ts'
 
 /**
  * The press desk: a dev-only API behind /admin that reads and writes
- * content/vol-iv the way the magazine reads it. Markdown stays the source
+ * content/<issue> the way the magazine reads it. Markdown stays the source
  * of truth; this only makes writing it friendlier. It never runs in a build.
  */
 
 const API = '/api/press/'
-const MEDIA_EXT = /\.(?:jpg|jpeg|png|webp|gif|m4a|mp3|wav|ogg)$/
-const IMAGE_EXT = /\.(?:jpg|jpeg|png|webp|gif)$/
+const MEDIA_EXT = /\.(?:jpg|jpeg|png|webp|gif|m4a|mp3|wav|ogg)$/i
+const IMAGE_EXT = /\.(?:jpg|jpeg|png|webp|gif)$/i
 const BODY_LIMIT = 30 * 1024 * 1024
+
+export interface IssueMeta {
+  slug: string
+  title: string
+  date: string
+}
+
+export interface IssuesManifest {
+  active: string
+  issues: IssueMeta[]
+}
 
 export function pressDesk(): Plugin {
   let root = process.cwd()
@@ -42,23 +55,179 @@ export function pressDesk(): Plugin {
   }
 }
 
-async function serve(root: string, route: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const sheets = path.join(root, 'content', 'vol-iv')
-  const media = path.join(sheets, 'media')
+export function sanitizeMediaName(rawName: string, existing: Set<string> = new Set()): string {
+  const base = path.basename(rawName).trim().toLowerCase()
+  const extMatch = MEDIA_EXT.exec(base)
+  if (!extMatch) {
+    throw new Error('Unsupported file type. Use jpg, png, webp, gif, m4a, mp3, wav, or ogg.')
+  }
+  const ext = extMatch[0].toLowerCase()
+  const stemRaw = base.slice(0, base.length - ext.length)
+  const stem = stemRaw
+    .normalize('NFKD')
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '') || 'media'
+  let candidate = `${stem}${ext}`
+  for (let n = 2; existing.has(candidate); n++) {
+    candidate = `${stem}-${n}${ext}`
+  }
+  return candidate
+}
 
-  if (route.startsWith('media/')) {
-    serveMedia(media, decodeURIComponent(route.slice('media/'.length)), res)
+export function computeMediaUsage(docs: RawDoc[], mediaFiles: string[]): Record<string, string[]> {
+  const usage: Record<string, string[]> = {}
+  for (const m of mediaFiles) usage[m] = []
+  for (const doc of docs) {
+    for (const m of mediaFiles) {
+      if (doc.raw.includes(m)) {
+        usage[m]!.push(doc.file)
+      }
+    }
+  }
+  return usage
+}
+
+function readManifest(root: string): IssuesManifest {
+  const file = path.join(root, 'content', 'issues.json')
+  if (!fs.existsSync(file)) {
+    return {
+      active: 'vol-iv',
+      issues: [{ slug: 'vol-iv', title: 'Volume IV', date: 'December 2026' }],
+    }
+  }
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as IssuesManifest
+}
+
+function writeManifest(root: string, manifest: IssuesManifest): void {
+  const file = path.join(root, 'content', 'issues.json')
+  fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
+}
+
+async function serve(root: string, route: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (route === 'issues' && req.method === 'GET') {
+    send(res, 200, readManifest(root))
     return
   }
-  if (route === 'state' && req.method === 'GET') {
-    send(res, 200, { docs: readDocs(sheets), media: readMedia(media) })
+
+  if (route === 'issues/create' && req.method === 'POST') {
+    const body = await readBody(req)
+    const slug = needSlug(body.slug)
+    const title = String(body.title ?? '').trim() || slug
+    const date = String(body.date ?? '').trim() || new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    const manifest = readManifest(root)
+    if (manifest.issues.some((i) => i.slug === slug)) {
+      throw new Error(`Issue “${slug}” already exists.`)
+    }
+    const dir = path.join(root, 'content', slug)
+    const mediaDir = path.join(dir, 'media')
+    fs.mkdirSync(mediaDir, { recursive: true })
+    const now = new Date()
+    const fullDate = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    const year = String(now.getFullYear())
+    const coverPreset = SHEET_PRESETS.find((p) => p.key === 'cover')!
+    const colophonPreset = SHEET_PRESETS.find((p) => p.key === 'colophon')!
+
+    const coverRaw = serializeDoc({
+      id: 'cover',
+      kind: coverPreset.kind,
+      form: coverPreset.form,
+      section: coverPreset.section,
+      label: 'Cover',
+      ground: 'red',
+      ink: 'cream',
+      continues: false,
+      title: 'Cover',
+      folio: '01',
+      format: 2,
+      layout: 'poster',
+      fields: { press: `Uncut · ${title} · ${date}` },
+      blocks: coverPreset.createBlocks('Uncut', fullDate, year),
+      prose: [],
+      margins: [],
+      facts: [],
+      albums: [],
+      transcript: '',
+    })
+
+    const colophonRaw = serializeDoc({
+      id: 'colophon',
+      kind: colophonPreset.kind,
+      form: colophonPreset.form,
+      section: colophonPreset.section,
+      label: 'Colophon',
+      ground: 'paper',
+      ink: 'ink',
+      continues: false,
+      title: 'Colophon',
+      folio: '03',
+      format: 2,
+      layout: 'sheet',
+      fields: {},
+      blocks: colophonPreset.createBlocks('Colophon', fullDate, year),
+      prose: [],
+      margins: [],
+      facts: [],
+      albums: [],
+      transcript: '',
+    })
+
+    fs.writeFileSync(path.join(dir, '01-cover.md'), coverRaw)
+    fs.writeFileSync(path.join(dir, '02-colophon.md'), colophonRaw)
+    manifest.issues.push({ slug, title, date })
+    writeManifest(root, manifest)
+    send(res, 200, manifest)
+    return
+  }
+
+  if (route === 'issues/activate' && req.method === 'POST') {
+    const body = await readBody(req)
+    const slug = needSlug(body.slug)
+    const manifest = readManifest(root)
+    if (!manifest.issues.some((i) => i.slug === slug)) {
+      throw new Error(`Issue “${slug}” does not exist.`)
+    }
+    manifest.active = slug
+    writeManifest(root, manifest)
+    send(res, 200, manifest)
+    return
+  }
+
+  // Per-issue routes: <issue>/<action> or legacy <action> defaulting to active issue
+  const parts = route.split('/')
+  const manifest = readManifest(root)
+  const knownIssues = new Set(manifest.issues.map((i) => i.slug))
+  let issue = manifest.active || 'vol-iv'
+  let action = route
+  if (parts.length >= 2 && knownIssues.has(parts[0]!)) {
+    issue = parts[0]!
+    action = parts.slice(1).join('/')
+  }
+
+  const sheets = path.join(root, 'content', issue)
+  const media = path.join(sheets, 'media')
+
+  if (action.startsWith('media/') && req.method === 'GET') {
+    serveMedia(media, decodeURIComponent(action.slice('media/'.length)), res)
+    return
+  }
+
+  const statePayload = () => {
+    const docs = readDocs(sheets)
+    const mediaList = readMedia(media)
+    return { docs, media: mediaList, usage: computeMediaUsage(docs, mediaList) }
+  }
+
+  if (action === 'state' && req.method === 'GET') {
+    send(res, 200, statePayload())
     return
   }
   if (req.method !== 'POST') throw new Error(`the press desk has no ${req.method} ${route}`)
 
   const body = await readBody(req)
 
-  if (route === 'save') {
+  if (action === 'save') {
     const file = needName(body.file)
     if (!FILE_NAME.test(file)) throw new Error(`“${file}” is not a name the issue can read.`)
     const raw = String(body.raw ?? '')
@@ -67,11 +236,11 @@ async function serve(root: string, route: string, req: IncomingMessage, res: Ser
     const next = docs.map((doc) => (doc.file === file ? { file, raw } : doc))
     assertIssue(next)
     fs.writeFileSync(path.join(sheets, file), raw)
-    send(res, 200, { docs: next, media: readMedia(media) })
+    send(res, 200, statePayload())
     return
   }
 
-  if (route === 'create') {
+  if (action === 'create') {
     const slug = needSlug(body.slug)
     const raw = String(body.raw ?? '')
     const docs = readDocs(sheets)
@@ -91,11 +260,11 @@ async function serve(root: string, route: string, req: IncomingMessage, res: Ser
     next.splice(index, 0, { file, raw })
     assertIssue(next)
     writeAt(sheets, index, unique, raw)
-    send(res, 200, { docs: readDocs(sheets), media: readMedia(media) })
+    send(res, 200, statePayload())
     return
   }
 
-  if (route === 'delete') {
+  if (action === 'delete') {
     const file = needName(body.file)
     const docs = readDocs(sheets)
     const names = docs.map((doc) => doc.file)
@@ -103,11 +272,11 @@ async function serve(root: string, route: string, req: IncomingMessage, res: Ser
     assertIssue(docs.filter((doc) => doc.file !== file))
     fs.rmSync(path.join(sheets, file))
     renumber(sheets, names.filter((name) => name !== file))
-    send(res, 200, { docs: readDocs(sheets), media: readMedia(media) })
+    send(res, 200, statePayload())
     return
   }
 
-  if (route === 'move') {
+  if (action === 'move') {
     const file = needName(body.file)
     const dir = Number(body.dir) === -1 ? -1 : 1
     const docs = readDocs(sheets)
@@ -116,7 +285,7 @@ async function serve(root: string, route: string, req: IncomingMessage, res: Ser
     if (at < 0) throw new Error(`“${file}” is not in the issue.`)
     const to = at + dir
     if (to < 0 || to >= names.length) {
-      send(res, 200, { docs, media: readMedia(media) })
+      send(res, 200, statePayload())
       return
     }
     const order = [...names]
@@ -124,16 +293,32 @@ async function serve(root: string, route: string, req: IncomingMessage, res: Ser
     order[to] = file
     assertIssue(order.map((name) => docs.find((doc) => doc.file === name)!))
     renumber(sheets, order)
-    send(res, 200, { docs: readDocs(sheets), media: readMedia(media) })
+    send(res, 200, statePayload())
     return
   }
 
-  if (route === 'duplicate') {
+  if (action === 'reorder') {
+    const order = Array.isArray(body.order) ? body.order.map((v) => needName(v)) : []
+    const docs = readDocs(sheets)
+    if (order.length !== docs.length) throw new Error('Reorder list does not match the sheets in the issue.')
+    const docMap = new Map(docs.map((d) => [d.file, d]))
+    const reordered = order.map((name) => {
+      const found = docMap.get(name)
+      if (!found) throw new Error(`“${name}” is not in the issue.`)
+      return found
+    })
+    assertIssue(reordered)
+    renumber(sheets, order)
+    send(res, 200, statePayload())
+    return
+  }
+
+  if (action === 'duplicate') {
     const file = needName(body.file)
     const docs = readDocs(sheets)
     const at = docs.findIndex((doc) => doc.file === file)
     if (at < 0) throw new Error(`“${file}” is not in the issue.`)
-    const copy = duplicate(docs[at]!.raw, new Set(docs.map((doc) => idOf(doc.raw))))
+    const copy = duplicateDoc(docs[at]!.raw, new Set(docs.map((doc) => idOf(doc.raw))))
     const taken = new Set(docs.map((doc) => slugOf(doc.file)))
     let unique = `${slugOf(file)}-copy`
     for (let n = 2; taken.has(unique); n++) unique = `${slugOf(file)}-copy-${n}`
@@ -141,21 +326,35 @@ async function serve(root: string, route: string, req: IncomingMessage, res: Ser
     next.splice(at + 1, 0, { file: `${pad(at + 2)}-${unique}.md`, raw: copy })
     assertIssue(next)
     writeAt(sheets, at + 1, unique, copy)
-    send(res, 200, { docs: readDocs(sheets), media: readMedia(media) })
+    send(res, 200, statePayload())
     return
   }
 
-  if (route === 'upload') {
-    const name = String(body.name ?? '').toLowerCase()
-    if (!/^[a-z0-9][a-z0-9.-]*$/.test(name.replace(/\.[^.]+$/, '')) || !MEDIA_EXT.test(name)) {
-      throw new Error('Give the file a plain lowercase name like “plate.jpg” or “wind.m4a”.')
-    }
+  if (action === 'upload') {
+    fs.mkdirSync(media, { recursive: true })
+    const existing = new Set(readMedia(media))
+    const savedName = sanitizeMediaName(String(body.name ?? ''), existing)
     const data = String(body.data ?? '')
     if (!data) throw new Error('No file came through.')
     const bytes = Buffer.from(data, 'base64')
     if (bytes.length > 20 * 1024 * 1024) throw new Error('That file is over 20 MB.')
-    fs.writeFileSync(path.join(media, name), bytes)
-    send(res, 200, { docs: readDocs(sheets), media: readMedia(media) })
+    fs.writeFileSync(path.join(media, savedName), bytes)
+    send(res, 200, { ...statePayload(), savedName })
+    return
+  }
+
+  if (action === 'media/delete') {
+    const name = path.basename(String(body.name ?? ''))
+    if (!name || !MEDIA_EXT.test(name)) throw new Error('Invalid media filename.')
+    const target = path.join(media, name)
+    if (!fs.existsSync(target)) throw new Error(`“${name}” is not in the media folder.`)
+    const docs = readDocs(sheets)
+    const usedBy = docs.filter((d) => d.raw.includes(name)).map((d) => d.file)
+    if (usedBy.length > 0 && body.force !== true) {
+      throw new Error(`“${name}” is still used by ${usedBy.join(', ')}.`)
+    }
+    fs.rmSync(target)
+    send(res, 200, statePayload())
     return
   }
 
@@ -172,6 +371,7 @@ function assertIssue(docs: RawDoc[]): void {
 }
 
 function readDocs(sheets: string): RawDoc[] {
+  if (!fs.existsSync(sheets)) return []
   return fs
     .readdirSync(sheets)
     .filter((name) => name.endsWith('.md'))
@@ -218,22 +418,11 @@ function temp(index: number): string {
 }
 
 /** A copy gets its own id so two sheets never answer to the same anchor. */
-function duplicate(raw: string, taken: Set<string>): string {
-  const bom = raw.startsWith('\uFEFF') ? 1 : 0
-  const openerEnd = raw.indexOf('\n', bom)
-  if (openerEnd < 0 || raw.slice(bom, openerEnd).replace(/\r$/, '') !== '---') {
-    throw new Error('That sheet has no front matter to copy.')
-  }
-  const close = /(?:^|\n)(---)(?:\r?\n|$)/g
-  close.lastIndex = openerEnd + 1
-  const closing = close.exec(raw)
-  if (!closing) throw new Error('That sheet has no front matter to copy.')
-  const headEnd = closing.index + (closing[0].startsWith('\n') ? 1 : 0)
-  const head = raw.slice(0, headEnd)
-  const idLine = /^([ \t]*id:[ \t]*)(.*?)([ \t]*)(\r?)$/m.exec(head)
-  const base = idLine?.[2]?.trim() || 'sheet'
-  let id = `${base}-copy`
-  for (let n = 2; taken.has(id); n++) id = `${base}-copy-${n}`
+function duplicateDoc(raw: string, taken: Set<string>): string {
+  const page = parsePage(raw)
+  let id = `${page.id}-copy`
+  for (let n = 2; taken.has(id); n++) id = `${page.id}-copy-${n}`
+  const idLine = /^([ \t]*id:[ \t]*)(.*?)([ \t]*)(\r?)$/m.exec(raw)
   if (!idLine || idLine.index === undefined) throw new Error('That sheet has no id line to copy.')
   const lineStart = idLine.index
   const valueStart = lineStart + idLine[1].length

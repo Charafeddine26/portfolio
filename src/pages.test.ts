@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { createEmptyBlock } from './blocks.ts'
+import { normalizeDoc, serializeDoc, verifyWrite } from './content-io.ts'
 import { loadPages } from './load.ts'
 import { folioOf, groupPieces, neighbourError, parsePage } from './pages.ts'
+import { computeMediaUsage, sanitizeMediaName } from '../press-desk.ts'
 
 describe('folio', () => {
   it('keeps 02 for the uncut sheet', () => {
@@ -63,5 +66,60 @@ Tuesday.
     expect(page.continues).toBe(true)
     expect(page.prose).toEqual(['Tuesday.'])
     expect(page.margins).toEqual(['from'])
+  })
+
+  it('converts all 23 issue sheets to composable blocks and round-trips v2 YAML cleanly', () => {
+    const pages = loadPages()
+    expect(pages.length).toBeGreaterThanOrEqual(23)
+    for (const page of pages) {
+      expect(page.blocks.length).toBeGreaterThan(0)
+      const check = verifyWrite(page)
+      expect(check.problems).toEqual([])
+      const reparsed = parsePage(check.raw)
+      expect(reparsed.format).toBe(2)
+      expect(reparsed.blocks).toEqual(normalizeDoc(page).blocks)
+    }
+  })
+
+  it('round-trips a ranked-list with uploaded album cover images and a split block', () => {
+    const base = parsePage(`---
+id: test-list
+kind: report
+form: year-list
+section: year
+label: Test list
+ground: yellow
+ink: ink
+title: Top albums
+---
+`)
+    const list = createEmptyBlock('ranked-list')
+    if (list.type === 'ranked-list') {
+      list.items[0] = { rank: 1, title: 'CHROMAKOPIA', creator: 'Tyler, the Creator', year: '2024', note: 'Great', image: 'chromakopia.jpg', alt: 'Cover' }
+    }
+    const split = createEmptyBlock('split')
+    base.blocks = [list, split]
+    const raw = serializeDoc(base)
+    const parsed = parsePage(raw)
+    expect(parsed.format).toBe(2)
+    expect(parsed.albums[0]?.image).toBe('chromakopia.jpg')
+    expect(parsed.blocks[1]?.type).toBe('split')
+  })
+})
+
+describe('press desk helpers', () => {
+  it('sanitizes and deduplicates uploaded media filenames', () => {
+    const existing = new Set(['tyler-chromakopia-2024.jpg'])
+    expect(sanitizeMediaName('Tyler - CHROMAKOPIA (2024).JPG')).toBe('tyler-chromakopia-2024.jpg')
+    expect(sanitizeMediaName('Tyler - CHROMAKOPIA (2024).JPG', existing)).toBe('tyler-chromakopia-2024-2.jpg')
+  })
+
+  it('computes media usage across sheets', () => {
+    const usage = computeMediaUsage(
+      [{ file: '10-painting.md', raw: 'image: ice.jpg' }],
+      ['ice.jpg', 'unused.png'],
+    )
+    expect(usage['ice.jpg']).toEqual(['10-painting.md'])
+    expect(usage['unused.png']).toEqual([])
   })
 })

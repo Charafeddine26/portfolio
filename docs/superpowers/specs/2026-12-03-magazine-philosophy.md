@@ -84,6 +84,10 @@ If a piece needs more than a signature, it is bound as its own issue. The issue 
 
 Vertical scrolling inside a sheet is not how reading works here. A sheet is a page. If the paragraph does not fit, the page turns.
 
+### The countdown exception
+
+The year-end countdown opens from a normal magazine index sheet of all forty records, between the page edges and tabs. Choosing a record opens it full bleed over the whole window, hiding the page edges and fore-edge tabs until you leave it or return to the list. When a record's note runs past its opening frame, it continues by sliding sideways rather than scrolling down—the one exception to a sheet fitting its window. Records change as an instant cut, with no animation beyond the smooth slide (instant under reduced motion).
+
 ## How media is attached
 
 The sheet is designed with the picture, the sound, or the clip already printed. Starting it does not open a new frame, a new color, or a new set of controls.

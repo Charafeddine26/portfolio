@@ -1,3 +1,5 @@
+import { stringify as stringifyYaml } from 'yaml'
+import type { Block, LeafBlock } from './blocks.ts'
 import { neighbourError, parsePage, type Page } from './pages.ts'
 
 /** One sheet of the issue as the editor holds it: a file name and its exact text. */
@@ -10,53 +12,213 @@ export interface RawDoc {
 export const FILE_NAME = /^\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-/** Write a parsed sheet back to the text the site reads. */
+/** Write a parsed sheet back to the text the site reads (v2 YAML blocks format). */
 export function serializeDoc(page: Page): string {
-  const head = Object.entries(page.fields)
-    .map(([key, value]) => `${key}: ${value}`)
-    .join('\n')
-  return `---\n${head}\n---\n${bodyText(page)}`
+  const clean = normalizeDoc(page)
+  const frontmatter: Record<string, unknown> = {
+    format: 2,
+    id: clean.id,
+    kind: clean.kind,
+  }
+  if (clean.form) frontmatter.form = clean.form
+  frontmatter.section = clean.section
+  frontmatter.label = clean.label
+  frontmatter.ground = clean.ground
+  frontmatter.ink = clean.ink
+  if (clean.continues) frontmatter.continues = true
+  frontmatter.layout = clean.layout
+  frontmatter.title = clean.title
+
+  const envelopeKeys = new Set([
+    'format', 'id', 'kind', 'form', 'section', 'label',
+    'ground', 'ink', 'continues', 'layout', 'title', 'blocks',
+  ])
+  for (const [key, value] of Object.entries(clean.fields)) {
+    if (envelopeKeys.has(key) || !value) continue
+    frontmatter[key] = value
+  }
+  frontmatter.blocks = clean.blocks
+
+  const yamlText = stringifyYaml(frontmatter, {
+    lineWidth: 0,
+    defaultStringType: 'PLAIN',
+    defaultKeyType: 'PLAIN',
+  }).trimEnd()
+
+  return `---\n${yamlText}\n---\n`
 }
 
-function bodyText(page: Page): string {
-  if (page.form === 'work') {
-    const text = page.transcript.replace(/^\n+/, '').replace(/\s+$/, '')
-    return text ? `\n${text}\n` : ''
-  }
-  if (page.form === 'year-list') {
-    const rows = page.albums.map((album) => `${album.rank} | ${album.artist} | ${album.title} | ${album.year} | ${album.note}`)
-    return rows.length ? `\n${rows.join('\n')}\n` : ''
-  }
-  const blocks: string[] = []
-  const prose = page.prose.map(oneLine).filter(Boolean)
-  if (prose.length) blocks.push(prose.join('\n'))
-  const margins = page.margins.map(oneLine).filter(Boolean)
-  if (margins.length) blocks.push(margins.map((line) => `@ ${line}`).join('\n'))
-  const facts = page.facts.map((fact) => ({ dt: oneLine(fact.dt), dd: oneLine(fact.dd) })).filter((fact) => fact.dt || fact.dd)
-  if (facts.length) blocks.push(facts.map((fact) => `| ${fact.dt} | ${fact.dd}`).join('\n'))
-  return blocks.length ? `\n${blocks.join('\n\n')}\n` : ''
-}
-
-/** The file format is line based: one paragraph, one fact, one field to a line. */
 function oneLine(value: string): string {
   return value.replace(/\s*\n\s*/g, ' ').trim()
+}
+
+function multiParagraph(value: string): string {
+  return value
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/\s*\n\s*/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+function normalizeLeaf(block: LeafBlock): LeafBlock {
+  switch (block.type) {
+    case 'header':
+      return {
+        id: block.id,
+        type: 'header',
+        ...(block.kicker ? { kicker: oneLine(block.kicker) } : {}),
+        ...(block.say ? { say: oneLine(block.say) } : {}),
+        ...(block.title ? { title: oneLine(block.title) } : {}),
+        ...(block.conthead ? { conthead: oneLine(block.conthead) } : {}),
+        ...(block.bar ? { bar: oneLine(block.bar) } : {}),
+      }
+    case 'prose':
+      return {
+        id: block.id,
+        type: 'prose',
+        ...(block.heading ? { heading: oneLine(block.heading) } : {}),
+        ...(block.conthead ? { conthead: oneLine(block.conthead) } : {}),
+        paragraphs: block.paragraphs.map(oneLine).filter(Boolean),
+        margins: block.margins.map(oneLine).filter(Boolean),
+        ...(block.dropCap ? { dropCap: true } : {}),
+        ...(block.endMark ? { endMark: true } : {}),
+      }
+    case 'ranked-list':
+      return {
+        id: block.id,
+        type: 'ranked-list',
+        columns: block.columns ?? 2,
+        mediaAspect: block.mediaAspect ?? 'square',
+        showRank: block.showRank !== false,
+        items: block.items.map((item) => ({
+          rank: Number.isFinite(item.rank) ? Math.trunc(item.rank) : 0,
+          title: oneLine(item.title),
+          creator: oneLine(item.creator),
+          year: oneLine(item.year),
+          note: multiParagraph(item.note),
+          ...(item.image ? { image: oneLine(item.image) } : {}),
+          ...(item.alt ? { alt: oneLine(item.alt) } : {}),
+          ...(item.palette ? { palette: oneLine(item.palette) } : {}),
+        })),
+      }
+    case 'facts':
+      return {
+        id: block.id,
+        type: 'facts',
+        variant: block.variant,
+        rows: block.rows
+          .map((row) => ({ key: oneLine(row.key), value: oneLine(row.value) }))
+          .filter((row) => row.key || row.value),
+      }
+    case 'plate':
+      return {
+        id: block.id,
+        type: 'plate',
+        ...(block.image ? { image: oneLine(block.image) } : {}),
+        ...(block.alt ? { alt: oneLine(block.alt) } : {}),
+        ...(block.plateLabel ? { plateLabel: oneLine(block.plateLabel) } : {}),
+        ...(block.caption ? { caption: oneLine(block.caption) } : {}),
+        ...(block.aspect && block.aspect !== 'auto' ? { aspect: block.aspect } : {}),
+        ...(block.fit && block.fit !== 'cover' ? { fit: block.fit } : {}),
+        ...(block.fallbackSleeve ? { fallbackSleeve: true } : {}),
+        ...(block.sleevePalette ? { sleevePalette: oneLine(block.sleevePalette) } : {}),
+      }
+    case 'audio':
+      return {
+        id: block.id,
+        type: 'audio',
+        ...(block.audio ? { audio: oneLine(block.audio) } : {}),
+        ...(block.track ? { track: oneLine(block.track) } : {}),
+        ...(block.credit ? { credit: oneLine(block.credit) } : {}),
+      }
+    case 'transcript':
+      return {
+        id: block.id,
+        type: 'transcript',
+        text: block.text.replace(/^\n+/, '').replace(/\s+$/, ''),
+        ...(block.plateLabel ? { plateLabel: oneLine(block.plateLabel) } : {}),
+        ...(block.caption ? { caption: oneLine(block.caption) } : {}),
+      }
+    case 'source':
+      return {
+        id: block.id,
+        type: 'source',
+        label: oneLine(block.label),
+        value: oneLine(block.value),
+        ...(block.url ? { url: oneLine(block.url) } : {}),
+      }
+    case 'index-nav':
+      return {
+        id: block.id,
+        type: 'index-nav',
+        targetSection: block.targetSection,
+        totals: block.totals.map((t) => ({ key: oneLine(t.key), value: oneLine(t.value) })),
+      }
+    case 'poster':
+      return {
+        id: block.id,
+        type: 'poster',
+        variant: block.variant,
+        word: oneLine(block.word),
+        ...(block.topLeft ? { topLeft: oneLine(block.topLeft) } : {}),
+        ...(block.topCenter ? { topCenter: oneLine(block.topCenter) } : {}),
+        ...(block.topRight ? { topRight: oneLine(block.topRight) } : {}),
+        ...(block.bandColor ? { bandColor: block.bandColor } : {}),
+        ...(block.bandText ? { bandText: oneLine(block.bandText) } : {}),
+        ...(block.stamp ? { stamp: oneLine(block.stamp) } : {}),
+        ...(block.date ? { date: oneLine(block.date) } : {}),
+        ...(block.aside ? { aside: oneLine(block.aside) } : {}),
+      }
+    case 'colophon-meta':
+      return {
+        id: block.id,
+        type: 'colophon-meta',
+        ...(block.heading ? { heading: oneLine(block.heading) } : {}),
+        ...(block.name ? { name: oneLine(block.name) } : {}),
+        ...(block.volume ? { volume: oneLine(block.volume) } : {}),
+        ...(block.date ? { date: oneLine(block.date) } : {}),
+        ...(block.stamp ? { stamp: oneLine(block.stamp) } : {}),
+        faces: block.faces.map((f) => ({ key: oneLine(f.key), value: oneLine(f.value) })).filter((f) => f.key || f.value),
+        credits: block.credits.map((c) => ({ key: oneLine(c.key), value: oneLine(c.value) })).filter((c) => c.key || c.value),
+      }
+  }
+}
+
+function normalizeBlock(block: Block): Block {
+  if (block.type === 'split') {
+    return {
+      id: block.id,
+      type: 'split',
+      ratio: block.ratio,
+      align: block.align,
+      left: block.left.map(normalizeLeaf),
+      right: block.right.map(normalizeLeaf),
+    }
+  }
+  return normalizeLeaf(block)
 }
 
 /** Bring a sheet to the state it would be in after being written and read back. */
 export function normalizeDoc(page: Page): Page {
   const next = structuredClone(page)
+  next.format = 2
+  next.id = oneLine(next.id)
+  next.label = oneLine(next.label)
+  next.title = oneLine(next.title)
+  next.form = oneLine(next.form)
   for (const [key, value] of Object.entries(next.fields)) next.fields[key] = oneLine(value)
-  next.prose = next.prose.map(oneLine).filter(Boolean)
-  next.margins = next.margins.map(oneLine).filter(Boolean)
-  next.facts = next.facts.map((fact) => ({ dt: oneLine(fact.dt), dd: oneLine(fact.dd) })).filter((fact) => fact.dt || fact.dd)
-  next.albums = next.albums.map((album) => ({
-    rank: Number.isFinite(album.rank) ? Math.trunc(album.rank) : 0,
-    artist: oneLine(album.artist),
-    title: oneLine(album.title),
-    year: oneLine(album.year),
-    note: oneLine(album.note),
-  }))
-  next.transcript = next.transcript.replace(/^\n+/, '').replace(/\s+$/, '')
+  next.fields.id = next.id
+  next.fields.kind = next.kind
+  if (next.form) next.fields.form = next.form
+  next.fields.section = next.section
+  next.fields.label = next.label
+  next.fields.ground = next.ground
+  next.fields.ink = next.ink
+  next.fields.title = next.title
+  if (next.continues) next.fields.continues = 'true'
+  else delete next.fields.continues
+  next.blocks = next.blocks.map(normalizeBlock)
   return next
 }
 
@@ -80,49 +242,13 @@ export function verifyWrite(page: Page): WriteCheck {
   } catch (error) {
     return { raw, problems: [message(error)] }
   }
-  return { raw, problems: diffDoc(clean, read) }
-}
-
-function diffDoc(written: Page, read: Page): string[] {
   const problems: string[] = []
-  const keys = new Set([...Object.keys(written.fields), ...Object.keys(read.fields)])
-  for (const key of keys) {
-    const before = written.fields[key] ?? ''
-    const after = read.fields[key] ?? ''
-    if (before !== after) problems.push(`The line “${key}:” would come back different.`)
+  if (read.id !== clean.id) problems.push('The sheet id would come back different.')
+  if (read.title !== clean.title) problems.push('The sheet title would come back different.')
+  if (JSON.stringify(read.blocks) !== JSON.stringify(clean.blocks)) {
+    problems.push('One or more blocks would not round-trip cleanly.')
   }
-  for (const text of written.prose) {
-    if (read.prose.includes(text)) continue
-    if (text.startsWith('@ ')) {
-      problems.push('A paragraph cannot start with “@ ” — the line would be read as a margin note. Reword it, or move it into the margin notes.')
-    } else if (text.startsWith('| ')) {
-      problems.push('A paragraph cannot start with “| ” — the line would be read as a fact line. Reword it.')
-    } else {
-      problems.push(`The paragraph starting “${clip(text)}” would not survive the file.`)
-    }
-  }
-  for (const text of read.prose) {
-    if (!written.prose.includes(text)) problems.push(`The paragraph starting “${clip(text)}” would appear without being written.`)
-  }
-  if (written.margins.join('\n') !== read.margins.join('\n')) problems.push('The margin notes would come back different.')
-  if (factsKey(written) !== factsKey(read)) problems.push('The fact lines would come back different.')
-  if (albumsKey(written) !== albumsKey(read)) problems.push('The list rows would come back different.')
-  if (written.transcript !== read.transcript) problems.push('The transcript would come back different.')
-  return problems
-}
-
-function factsKey(page: Page): string {
-  return page.facts.map((fact) => JSON.stringify([fact.dt, fact.dd])).join('\n')
-}
-
-function albumsKey(page: Page): string {
-  return page.albums
-    .map((album) => JSON.stringify([album.rank, album.artist, album.title, album.year, album.note]))
-    .join('\n')
-}
-
-function clip(text: string): string {
-  return text.length > 40 ? `${text.slice(0, 40)}…` : text
+  return { raw, problems }
 }
 
 function message(error: unknown): string {

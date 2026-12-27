@@ -1,3 +1,4 @@
+import { closeCountdowns, hydrateCountdowns } from './countdown.ts'
 import type { Page } from './pages.ts'
 import { groupPieces } from './pages.ts'
 
@@ -128,6 +129,14 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
       if (span) span.textContent = labels[i + 1] ?? ''
       next.setAttribute('aria-label', `Next page, ${labels[i + 1] ?? ''}`)
     }
+    for (const tab of tabs) {
+      const sec = tab.dataset.section
+      if (sec && sec !== 'contents') {
+        const firstPage = pages.find((p) => p.section === sec)
+        if (firstPage) tab.href = `#${firstPage.id}`
+      }
+    }
+
     const section = spreads[i]?.dataset.section
     for (const tab of tabs) {
       if (tab.dataset.section === section) tab.setAttribute('aria-current', 'true')
@@ -140,7 +149,8 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
     spreads.forEach((spread, n) => {
       spread.inert = n !== i
     })
-    if (spreads[i]?.id !== 'record') stopSound()
+    if (!spreads[i]?.querySelector('[data-audio-block]')) stopSound()
+    if (!spreads[i]?.querySelector('[data-countdown]')) closeCountdowns(deck)
   }
 
   function finish(): void {
@@ -153,6 +163,12 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
     pendingLeft = null
     paint()
     isolate()
+    const countdown = spreads[i]?.querySelector<HTMLElement>('[data-countdown]')
+    if (countdown) {
+      requestAnimationFrame(() => countdown.dispatchEvent(new CustomEvent('countdown:remeasure')))
+    } else {
+      closeCountdowns(deck)
+    }
     if (quiet || i === lastSaid) return
     lastSaid = i
     status.textContent = `${labels[i] ?? ''}, ${i + 1} of ${spreads.length}`
@@ -194,6 +210,7 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
       }
     }
     if (how !== 'load') quiet = false
+    if (!el.querySelector('[data-countdown]')) closeCountdowns(deck)
     el.inert = false
     const far = Math.abs(i - index()) > 1
     const howNow: ScrollBehavior = how === 'load' || far ? 'instant' : behavior()
@@ -346,6 +363,7 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
     if (sheet || busy) return
     here = index()
     stopSound()
+    closeCountdowns(deck)
     const moving = instant || reduce.matches ? null : veil(here)
     sheet = true
     document.body.classList.add('is-sheet')
@@ -456,10 +474,10 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
   })
 
   deck.addEventListener('pointerdown', (event) => {
-    if (sheet || event.pointerType === 'touch' || event.button !== 0) return
+    if (sheet || document.body.classList.contains('is-record') || event.pointerType === 'touch' || event.button !== 0) return
     const target = event.target
     if (!(target instanceof Element)) return
-    if (target.closest('a, button, .prose, .marginalia, .plate, table, .table-wrap, .spec, .transcript, .say')) return
+    if (target.closest('a, button, .prose, .marginalia, .plate, table, .table-wrap, .spec, .transcript, .say, .cd-view')) return
     drag = { x: event.clientX, left: deck.scrollLeft, moved: false, id: event.pointerId }
     try {
       deck.setPointerCapture(event.pointerId)
@@ -499,7 +517,7 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
   deck.addEventListener('pointercancel', endDrag)
 
   document.addEventListener('keydown', (event) => {
-    if (busy) return
+    if (busy || document.body.classList.contains('is-record')) return
     if (event.key === 'Escape') {
       event.preventDefault()
       if (sheet) closeSheet(here)
@@ -572,44 +590,60 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
   }
   deck.addEventListener('scroll', paint, { passive: true })
 
-  const sound = document.querySelector<HTMLAudioElement>('#wind')
-  const play = document.querySelector<HTMLButtonElement>('#play')
-  const rule = document.querySelector<HTMLElement>('#pos')
+  const audioBlocks = Array.from(deck.querySelectorAll<HTMLElement>('[data-audio-block]'))
 
-  function setMark(on: boolean): void {
-    if (!play) return
-    play.textContent = on ? 'Stop' : 'Play'
-    play.setAttribute('aria-pressed', on ? 'true' : 'false')
+  function setMark(playBtn: HTMLButtonElement | null, on: boolean): void {
+    if (!playBtn) return
+    playBtn.textContent = on ? 'Stop' : 'Play'
+    playBtn.setAttribute('aria-pressed', on ? 'true' : 'false')
   }
 
   function stopSound(): void {
-    if (!sound || sound.paused) return
-    sound.pause()
-    sound.currentTime = 0
-    if (rule) rule.style.width = '0'
-    setMark(false)
+    for (const block of audioBlocks) {
+      const sound = block.querySelector<HTMLAudioElement>('[data-audio-el]')
+      const play = block.querySelector<HTMLButtonElement>('[data-audio-play]')
+      const rule = block.querySelector<HTMLElement>('[data-audio-rule]')
+      if (!sound || sound.paused) continue
+      sound.pause()
+      sound.currentTime = 0
+      if (rule) rule.style.width = '0'
+      setMark(play, false)
+    }
   }
 
-  play?.addEventListener('click', () => {
-    if (!sound) return
-    if (sound.paused) {
-      sound.play().then(() => setMark(true)).catch(() => setMark(false))
-    } else stopSound()
-  })
-  sound?.addEventListener('timeupdate', () => {
-    if (!sound || !rule || reduce.matches || !sound.duration) return
-    rule.style.width = `${((100 * sound.currentTime) / sound.duration).toFixed(1)}%`
-  })
-  sound?.addEventListener('ended', () => {
-    if (!sound) return
-    sound.currentTime = 0
-    if (rule) rule.style.width = '0'
-    setMark(false)
-  })
+  for (const block of audioBlocks) {
+    const sound = block.querySelector<HTMLAudioElement>('[data-audio-el]')
+    const play = block.querySelector<HTMLButtonElement>('[data-audio-play]')
+    const rule = block.querySelector<HTMLElement>('[data-audio-rule]')
+    play?.addEventListener('click', () => {
+      if (!sound) return
+      if (sound.paused) {
+        stopSound()
+        sound.play().then(() => setMark(play, true)).catch(() => setMark(play, false))
+      } else {
+        sound.pause()
+        sound.currentTime = 0
+        if (rule) rule.style.width = '0'
+        setMark(play, false)
+      }
+    })
+    sound?.addEventListener('timeupdate', () => {
+      if (!sound || !rule || reduce.matches || !sound.duration) return
+      rule.style.width = `${((100 * sound.currentTime) / sound.duration).toFixed(1)}%`
+    })
+    sound?.addEventListener('ended', () => {
+      if (!sound) return
+      sound.currentTime = 0
+      if (rule) rule.style.width = '0'
+      setMark(play, false)
+    })
+  }
 
   for (const image of document.querySelectorAll('img')) {
     if (image.decode) image.decode().catch(() => undefined)
   }
+
+  hydrateCountdowns(deck)
 
   const start = location.hash.slice(1)
   if (start && document.getElementById(start)) go(start, 'load')
