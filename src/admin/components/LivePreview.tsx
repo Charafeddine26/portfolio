@@ -1,5 +1,6 @@
 import { Monitor, Laptop, Smartphone, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { observeFit } from '../../fit.ts'
 import type { Page } from '../../pages.ts'
 import { renderPage } from '../../render.ts'
 import { api } from '../api.ts'
@@ -48,18 +49,26 @@ export function LivePreview({ issue, page, allPages, pageIndex }: LivePreviewPro
     if (!doc) return
     const deck = doc.getElementById('preview-deck')
     if (!deck) return
+    let stopFit: (() => void) | undefined
     try {
       const rendered = renderPage(page, allPages, pageIndex, {
         issue,
         resolveMedia: (name) => api.mediaUrl(issue, name),
       })
       deck.replaceChildren(rendered)
+      const win = frame.contentWindow ?? window
+      stopFit = observeFit(deck, win)
       requestAnimationFrame(() => {
-        const diff = rendered.scrollHeight - rendered.clientHeight
+        const body = rendered.querySelector<HTMLElement>(':scope > .sheet > .sheet-body')
+        const target = body ?? rendered
+        const diff = target.scrollHeight - target.clientHeight
         setOverflowPx(diff > 4 ? Math.round(diff) : 0)
       })
     } catch {
       /* ignore transient render errors while typing */
+    }
+    return () => {
+      stopFit?.()
     }
   }, [issue, page, allPages, pageIndex, ready, vp])
 

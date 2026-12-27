@@ -75,11 +75,11 @@ function lines(className: string, value: string): HTMLElement {
   return node
 }
 
-function spread(page: Page, ...children: Child[]): HTMLElement {
+function spread(page: Page, hasFootWord: boolean, ...children: Child[]): HTMLElement {
   return h(
     'section',
     {
-      class: spreadClass(page),
+      class: spreadClass(page, hasFootWord),
       id: page.id,
       role: 'group',
       'aria-roledescription': 'page',
@@ -93,23 +93,24 @@ function spread(page: Page, ...children: Child[]): HTMLElement {
   )
 }
 
-function spreadClass(page: Page): string {
-  if (page.kind === 'cover') return 'spread cover'
-  if (page.kind === 'opener') return page.ground === 'blue' ? 'spread opener blue' : 'spread opener'
-  if (page.kind === 'reading' && page.form !== 'custom') {
+function spreadClass(page: Page, hasFootWord: boolean): string {
+  let base = 'spread composable'
+  if (page.kind === 'cover') base = 'spread cover'
+  else if (page.kind === 'opener') base = page.ground === 'blue' ? 'spread opener blue' : 'spread opener'
+  else if (page.kind === 'reading' && page.form !== 'custom') {
     const hasConthead = page.blocks.some((b) => b.type === 'prose' && Boolean(b.conthead))
-    return hasConthead ? 'spread reading cont' : 'spread reading'
+    base = hasConthead ? 'spread reading cont' : 'spread reading'
   }
-  if (page.form === 'book') return 'spread album book'
-  if (page.form === 'film') return 'spread film'
-  if (page.form === 'painting') return 'spread painting'
-  if (page.form === 'year') return 'spread year'
-  if (page.form === 'year-crate') return 'spread year-crate'
-  if (page.form === 'year-list') return page.ground === 'yellow' ? 'spread year list yellow' : 'spread year list'
-  if (page.form === 'record') return 'spread record'
-  if (page.form === 'work') return page.fields.tone ? `spread work ${page.fields.tone}` : 'spread work'
-  if (page.kind === 'colophon') return 'spread colophon'
-  return 'spread composable'
+  else if (page.form === 'book') base = 'spread album book'
+  else if (page.form === 'film') base = 'spread film'
+  else if (page.form === 'painting') base = 'spread painting'
+  else if (page.form === 'year') base = 'spread year'
+  else if (page.form === 'year-crate') base = 'spread year-crate'
+  else if (page.form === 'year-list') base = page.ground === 'yellow' ? 'spread year list yellow' : 'spread year list'
+  else if (page.form === 'record') base = 'spread record'
+  else if (page.form === 'work') base = page.fields.tone ? `spread work ${page.fields.tone}` : 'spread work'
+  else if (page.kind === 'colophon') base = 'spread colophon'
+  return hasFootWord ? `${base} has-foot-word` : base
 }
 
 function marginText(token: string, page: Page, pages: Page[], index: number): string {
@@ -182,24 +183,31 @@ export function renderPage(page: Page, pages: Page[], index: number, options?: R
     })
     return spread(
       page,
+      false,
       crops(cream),
       h('div', { class: 'sheet cd-page-sheet' }, run(page), countdown),
     )
   }
 
-  const sheetChildren: Child[] = []
+  const bodyChildren: Child[] = []
   const isColophon = page.kind === 'colophon'
   const band = page.fields.band
   const hasSideBand = page.kind === 'reading' && (band === 'green' || band === 'blue')
+  const hasFootWord =
+    Boolean(page.word) &&
+    page.kind !== 'reading' &&
+    page.form !== 'year-list' &&
+    page.form !== 'year-crate'
 
-  sheetChildren.push(run(page))
   if (isColophon) {
-    sheetChildren.push(h('i', { class: 'mark', 'aria-hidden': 'true' }))
+    bodyChildren.push(h('i', { class: 'mark', 'aria-hidden': 'true' }))
   }
 
   for (const block of page.blocks) {
-    sheetChildren.push(renderBlock(block, page, pages, index, options))
+    bodyChildren.push(renderBlock(block, page, pages, index, options))
   }
+
+  const sheetChildren: Child[] = [run(page), h('div', { class: 'sheet-body' }, ...bodyChildren)]
 
   const spreadChildren: Child[] = []
   if (hasSideBand) {
@@ -213,8 +221,11 @@ export function renderPage(page: Page, pages: Page[], index: number, options?: R
     spreadChildren.push(regs)
   }
   spreadChildren.push(h('div', { class: 'sheet' }, ...sheetChildren))
+  if (hasFootWord) {
+    spreadChildren.push(h('p', { class: 'foot-word', 'aria-hidden': 'true', style: `--letters:${page.word.length}` }, page.word))
+  }
   spreadChildren.push(folio(page))
-  return spread(page, ...spreadChildren)
+  return spread(page, hasFootWord, ...spreadChildren)
 }
 
 function renderPosterSpread(page: Page, block: PosterBlock, cream: boolean): HTMLElement {
@@ -224,6 +235,7 @@ function renderPosterSpread(page: Page, block: PosterBlock, cream: boolean): HTM
   if (block.variant === 'cover') {
     return spread(
       page,
+      false,
       crops(cream),
       h(
         'header',
@@ -246,6 +258,7 @@ function renderPosterSpread(page: Page, block: PosterBlock, cream: boolean): HTM
 
   return spread(
     page,
+    false,
     crops(cream),
     h(
       'header',
@@ -331,7 +344,8 @@ function renderHeaderBlock(block: HeaderBlock, page: Page, pages: Page[], index:
       const listBlock = page.blocks.find((b): b is RankedListBlock => b.type === 'ranked-list')
       const first = listBlock?.items[0]?.rank
       const last = listBlock?.items[listBlock.items.length - 1]?.rank
-      text = `${page.title} · ${first ?? ''} to ${last ?? ''} · Continued from ${pages[index - 1]?.folio ?? ''}`
+      const base = `${page.title} · ${first ?? ''} to ${last ?? ''}`
+      text = page.continues ? `${base} · Continued from ${pages[index - 1]?.folio ?? ''}` : base
     }
     wrap.append(h('p', { class: 'conthead' }, text))
   }
@@ -384,7 +398,7 @@ function renderRankedListBlock(block: RankedListBlock, options?: RenderOptions):
         sleeve,
         h(
           'div',
-          {},
+          { class: 'alb-body' },
           h('p', { class: 'alb-t' }, item.title),
           h('p', { class: 'alb-r' }, [item.creator, item.year].filter(Boolean).join(' · ')),
           h('p', { class: 'alb-n' }, item.note),

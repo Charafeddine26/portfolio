@@ -7,6 +7,7 @@ label: Meme Arena
 ground: yellow
 ink: ink
 title: Meme Arena
+word: Meme
 ja: 仕事
 head: Work
 kicker: Report · Research · 2026

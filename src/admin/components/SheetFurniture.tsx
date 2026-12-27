@@ -135,6 +135,24 @@ export function SheetFurniture({ page, onChange }: SheetFurnitureProps) {
             />
           </label>
 
+          {page.layout === 'sheet' && (
+            <label className="control span-2">
+              Foot word
+              <input
+                value={page.word}
+                placeholder="Giant cropped word standing on the foot of the sheet (optional)"
+                onChange={(e) => {
+                  const word = e.target.value
+                  onChange((prev) => ({
+                    ...prev,
+                    word,
+                    fields: { ...prev.fields, word },
+                  }))
+                }}
+              />
+            </label>
+          )}
+
           <label className="control">
             Continuation of previous sheet
             <select

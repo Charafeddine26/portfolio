@@ -63,8 +63,10 @@ const BAND_OPTIONS: Option[] = [
 
 const TONE_OPTIONS: Option[] = [
   { value: '', label: 'Paper' },
-  { value: 'green', label: 'Green' },
   { value: 'yellow', label: 'Yellow' },
+  { value: 'green', label: 'Green' },
+  { value: 'blue', label: 'Blue' },
+  { value: 'red', label: 'Red' },
 ]
 
 const JA: Record<SectionName, string> = {
@@ -152,6 +154,7 @@ export const SHAPES: ShapeDef[] = [
     ink: 'ink',
     body: 'generic',
     fields: [
+      { key: 'word', label: 'Foot word', type: 'text' },
       { key: 'ja', label: 'Japanese', type: 'text' },
       { key: 'head', label: 'Running head', type: 'text' },
       { key: 'kicker', label: 'Kicker', type: 'text', help: 'Date and kind, above the title.' },
@@ -167,6 +170,7 @@ export const SHAPES: ShapeDef[] = [
     ink: 'cream',
     body: 'generic',
     fields: [
+      { key: 'word', label: 'Foot word', type: 'text' },
       { key: 'ja', label: 'Japanese', type: 'text' },
       { key: 'head', label: 'Running head', type: 'text' },
       { key: 'kicker', label: 'Kicker', type: 'text', help: 'Date and kind, above the title.' },
@@ -182,6 +186,7 @@ export const SHAPES: ShapeDef[] = [
     ink: 'cream',
     body: 'generic',
     fields: [
+      { key: 'word', label: 'Foot word', type: 'text' },
       { key: 'ja', label: 'Japanese', type: 'text' },
       { key: 'head', label: 'Running head', type: 'text' },
       { key: 'kicker', label: 'Kicker', type: 'text' },
@@ -201,6 +206,7 @@ export const SHAPES: ShapeDef[] = [
     ink: 'ink',
     body: 'none',
     fields: [
+      { key: 'word', label: 'Foot word', type: 'text' },
       { key: 'ja', label: 'Japanese', type: 'text' },
       { key: 'head', label: 'Running head', type: 'text' },
       { key: 'bar', label: 'Year bar', type: 'text', help: 'The line under the title, with the count of pages that follow.' },
@@ -232,6 +238,7 @@ export const SHAPES: ShapeDef[] = [
     ink: 'cream',
     body: 'generic',
     fields: [
+      { key: 'word', label: 'Foot word', type: 'text' },
       { key: 'ja', label: 'Japanese', type: 'text' },
       { key: 'head', label: 'Running head', type: 'text' },
       { key: 'kicker', label: 'Kicker', type: 'text' },
@@ -253,6 +260,7 @@ export const SHAPES: ShapeDef[] = [
     ink: 'ink',
     body: 'transcript',
     fields: [
+      { key: 'word', label: 'Foot word', type: 'text' },
       { key: 'ja', label: 'Japanese', type: 'text' },
       { key: 'head', label: 'Running head', type: 'text' },
       { key: 'kicker', label: 'Kicker', type: 'text' },
@@ -276,6 +284,7 @@ export const SHAPES: ShapeDef[] = [
     ink: 'ink',
     body: 'none',
     fields: [
+      { key: 'word', label: 'Foot word', type: 'text' },
       { key: 'ja', label: 'Japanese', type: 'text' },
       { key: 'head', label: 'Running head', type: 'text' },
       { key: 'name', label: 'Issue name', type: 'text' },

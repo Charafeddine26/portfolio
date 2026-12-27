@@ -7,6 +7,7 @@ label: Record
 ground: red
 ink: cream
 title: Wind, eleven seconds
+word: Wind
 ja: 音盤
 head: Year
 kicker: The record · A field recording

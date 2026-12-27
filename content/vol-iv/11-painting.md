@@ -7,6 +7,7 @@ label: Painting
 ground: ink
 ink: cream
 title: The Sea of Ice, from the bench
+word: Ice
 ja: 絵画
 head: Reviews
 kicker: 2 August 2026 · Painting

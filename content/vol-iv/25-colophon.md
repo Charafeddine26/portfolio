@@ -6,6 +6,7 @@ label: Colophon
 ground: paper
 ink: ink
 title: Colophon
+word: Uncut
 ja: 奥付
 head: Colophon
 name: Uncut

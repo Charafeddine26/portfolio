@@ -4,9 +4,10 @@ kind: report
 form: work
 section: work
 label: atspoll
-ground: yellow
-ink: ink
+ground: blue
+ink: cream
 title: atspoll
+word: atspoll
 ja: 仕事
 head: Work
 kicker: Report · Job monitor · 2026
@@ -16,5 +17,5 @@ runs: Python · SQLite · public job feeds
 changed: Finds boards across seven providers, tracks new roles, and exports them for review.
 year: 2026
 source: Local repository · atspoll
-tone: yellow
+tone: blue
 ---

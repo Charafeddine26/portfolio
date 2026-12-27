@@ -28,10 +28,11 @@ export function serializeDoc(page: Page): string {
   if (clean.continues) frontmatter.continues = true
   frontmatter.layout = clean.layout
   frontmatter.title = clean.title
+  if (clean.word) frontmatter.word = clean.word
 
   const envelopeKeys = new Set([
     'format', 'id', 'kind', 'form', 'section', 'label',
-    'ground', 'ink', 'continues', 'layout', 'title', 'blocks',
+    'ground', 'ink', 'continues', 'layout', 'title', 'word', 'blocks',
   ])
   for (const [key, value] of Object.entries(clean.fields)) {
     if (envelopeKeys.has(key) || !value) continue
@@ -206,6 +207,7 @@ export function normalizeDoc(page: Page): Page {
   next.id = oneLine(next.id)
   next.label = oneLine(next.label)
   next.title = oneLine(next.title)
+  next.word = oneLine(next.word ?? '')
   next.form = oneLine(next.form)
   for (const [key, value] of Object.entries(next.fields)) next.fields[key] = oneLine(value)
   next.fields.id = next.id
@@ -216,6 +218,8 @@ export function normalizeDoc(page: Page): Page {
   next.fields.ground = next.ground
   next.fields.ink = next.ink
   next.fields.title = next.title
+  if (next.word) next.fields.word = next.word
+  else delete next.fields.word
   if (next.continues) next.fields.continues = 'true'
   else delete next.fields.continues
   next.blocks = next.blocks.map(normalizeBlock)
@@ -245,6 +249,7 @@ export function verifyWrite(page: Page): WriteCheck {
   const problems: string[] = []
   if (read.id !== clean.id) problems.push('The sheet id would come back different.')
   if (read.title !== clean.title) problems.push('The sheet title would come back different.')
+  if (read.word !== clean.word) problems.push('The sheet word would come back different.')
   if (JSON.stringify(read.blocks) !== JSON.stringify(clean.blocks)) {
     problems.push('One or more blocks would not round-trip cleanly.')
   }

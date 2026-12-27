@@ -68,17 +68,56 @@ Tuesday.
     expect(page.margins).toEqual(['from'])
   })
 
-  it('converts all 23 issue sheets to composable blocks and round-trips v2 YAML cleanly', () => {
+  it('converts all 25 issue sheets to composable blocks and round-trips v2 YAML cleanly', () => {
     const pages = loadPages()
-    expect(pages.length).toBeGreaterThanOrEqual(23)
+    expect(pages.length).toBe(25)
     for (const page of pages) {
       expect(page.blocks.length).toBeGreaterThan(0)
       const check = verifyWrite(page)
       expect(check.problems).toEqual([])
       const reparsed = parsePage(check.raw)
       expect(reparsed.format).toBe(2)
+      expect(reparsed.word).toBe(normalizeDoc(page).word)
       expect(reparsed.blocks).toEqual(normalizeDoc(page).blocks)
     }
+  })
+
+  it('round-trips the per-page foot word field and preserves expected issue words', () => {
+    const pages = loadPages()
+    const byId = new Map(pages.map((p) => [p.id, p]))
+    const expected: Record<string, string> = {
+      book: 'Saturn',
+      film: 'Ran',
+      painting: 'Ice',
+      record: 'Wind',
+      'meme-arena': 'Meme',
+      'club-archive': 'Club',
+      atspoll: 'atspoll',
+      'raise-llm-client': 'Raise',
+      year: '2024',
+      colophon: 'Uncut',
+    }
+    for (const [id, word] of Object.entries(expected)) {
+      const page = byId.get(id)
+      expect(page?.word).toBe(word)
+      const check = verifyWrite(page!)
+      expect(check.problems).toEqual([])
+      expect(parsePage(check.raw).word).toBe(word)
+    }
+    expect(byId.get('top-ten-films')?.albums).toHaveLength(5)
+    expect(byId.get('top-ten-films-2')?.albums).toHaveLength(5)
+    expect(byId.get('top-ten-films-2')?.continues).toBe(true)
+
+    const edited = structuredClone(byId.get('book')!)
+    edited.word = 'Coast'
+    const editedCheck = verifyWrite(edited)
+    expect(editedCheck.problems).toEqual([])
+    expect(parsePage(editedCheck.raw).word).toBe('Coast')
+
+    edited.word = ''
+    const clearedCheck = verifyWrite(edited)
+    expect(clearedCheck.problems).toEqual([])
+    expect(parsePage(clearedCheck.raw).word).toBe('')
   })
 
   it('round-trips a ranked-list with uploaded album cover images and a split block', () => {

@@ -31,6 +31,7 @@ export interface Page {
   ink: InkName
   continues: boolean
   title: string
+  word: string
   folio: string
   format: 1 | 2
   layout: 'sheet' | 'poster'
@@ -148,6 +149,7 @@ function parseV2Page(headText: string, body: string, source: string): Page {
     ink: fields.ink === 'cream' ? 'cream' : 'ink',
     continues: fields.continues === 'true',
     title: required(fields, 'title', source),
+    word: fields.word ?? '',
     folio: '',
     format: 2,
     layout,
@@ -290,6 +292,7 @@ function parseV1Page(headText: string, body: string, source: string): Page {
     ink: fields.ink === 'cream' ? 'cream' : 'ink',
     continues: fields.continues === 'true',
     title: required(fields, 'title', source),
+    word: fields.word ?? '',
     folio: '',
     format: 1,
     layout,

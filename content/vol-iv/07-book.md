@@ -7,6 +7,7 @@ label: Book
 ground: yellow
 ink: ink
 title: The Rings of Saturn, on foot
+word: Saturn
 ja: 書評
 head: Reviews
 kicker: 9 October 2026 · Book

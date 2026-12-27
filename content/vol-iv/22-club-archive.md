@@ -7,6 +7,7 @@ label: Club Archive
 ground: green
 ink: ink
 title: Club Archive
+word: Club
 ja: 仕事
 head: Work
 kicker: Report · Archive · 2026

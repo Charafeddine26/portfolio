@@ -160,9 +160,17 @@ Two sheets that touch do not share a ground. The edge you click is the next shee
 
 ### The big word
 
-The poster sheets carry one word in the sharp serif, uppercase, set larger than the sheet and cropped by it: UNCUT, CONTENTS, LONG, SLOW. It is not resized to fit. The crop is the design. Everything else on that sheet is small: a plate, a stamp, a line of gothic.
+The poster sheets carry one word in the sharp serif, uppercase, set larger than the sheet and cropped by it: UNCUT, CONTENTS, LONG, SLOW. It is not resized to fit. The crop is the design. Everything else on that sheet is small: a plate, a stamp, a line of gothic. On portrait phones, the poster word rotates 90 degrees to run up the full height of the sheet.
+
+Every one-sheet piece (reviews, plates, project reports, the year index, the colophon) carries the same constant: one giant uppercase Bodoni foot word standing on the bottom edge of the sheet in a ground-legal ink, cropped by the sheet edge, with all readable text and plates occupying the space above it. Reading sheets, ranked lists, and the record crate carry no foot word.
 
 These are the best sheets in the magazine. An opener that cannot find its one word is not ready.
+
+### Copyfitting and list columns
+
+Every non-poster sheet sizes its type to its own page through one shared copyfit scale: the largest scale within sane limits at which all copy fits without scrolling, clipping, or dropping below 9px. Short pieces set large like pull-pages; denser sheets set tighter; nothing runs off the sheet at any viewport.
+
+Ranked list sheets hold five entries per sheet. On wide sheets they set as five full-height columns separated by hairline rules, each with a full-width sleeve, title, credit, note, and a giant numeral standing on the foot of the column. On narrow sheets they become five full-width rows filling the height, shrinking or dropping the sleeve before the text shrinks.
 
 ## The only sheet types
 

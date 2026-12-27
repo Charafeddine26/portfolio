@@ -556,6 +556,7 @@ export function App() {
               ink: ground === 'red' || ground === 'blue' || ground === 'ink' ? 'cream' : 'ink',
               continues: false,
               title,
+              word: '',
               folio: '',
               format: 2,
               layout: preset.layout,

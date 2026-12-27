@@ -7,6 +7,7 @@ label: Film
 ground: blue
 ink: cream
 title: Ran, the third viewing
+word: Ran
 ja: 映画
 head: Reviews
 kicker: 15 June 2026 · Film

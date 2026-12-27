@@ -1,4 +1,5 @@
 import { closeCountdowns, hydrateCountdowns } from './countdown.ts'
+import { observeFit } from './fit.ts'
 import type { Page } from './pages.ts'
 import { groupPieces } from './pages.ts'
 
@@ -67,7 +68,7 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
       cap.className = 'cap'
       cap.setAttribute('aria-hidden', 'true')
       const first = piece.pages[0] ?? 0
-      const folio = spreads[first]?.querySelector('.folio')?.textContent?.slice(0, 2) ?? ''
+      const folio = pages[first]?.folio ?? spreads[first]?.querySelector('.folio')?.textContent?.slice(0, 2) ?? ''
       const many = piece.pages.length > 1 ? ` · ${piece.pages.length} pp` : ''
       cap.textContent = `${folio} · ${piece.title}${many}`
       deck.append(cap)
@@ -644,6 +645,7 @@ export function startMagazine(deck: HTMLElement, pages: Page[]): void {
   }
 
   hydrateCountdowns(deck)
+  observeFit(deck, window)
 
   const start = location.hash.slice(1)
   if (start && document.getElementById(start)) go(start, 'load')
