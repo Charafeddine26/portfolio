@@ -3,7 +3,8 @@ import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { FILE_NAME, SLUG, serializeDoc, validateDocs, type RawDoc } from './src/content-io.ts'
-import { parsePage } from './src/pages.ts'
+import { neighbourError, parsePage, type Ground, type InkName } from './src/pages.ts'
+import { GROUNDS } from './src/schema.ts'
 import { SHEET_PRESETS } from './src/blocks.ts'
 
 /**
@@ -43,7 +44,7 @@ export function pressDesk(): Plugin {
           return next()
         }
         if (!url.pathname.startsWith(API)) return next()
-        if (!isLoopback(req)) {
+        if (!isLoopback(req) || !isAllowedPressRequest(req)) {
           send(res, 403, { error: 'The press desk only runs on this machine.' })
           return
         }
@@ -320,7 +321,7 @@ async function serve(root: string, route: string, req: IncomingMessage, res: Ser
     const docs = readDocs(sheets)
     const at = docs.findIndex((doc) => doc.file === file)
     if (at < 0) throw new Error(`“${file}” is not in the issue.`)
-    const copy = duplicateDoc(docs[at]!.raw, new Set(docs.map((doc) => idOf(doc.raw))))
+    const copy = duplicateDoc(docs[at]!.raw, new Set(docs.map((doc) => idOf(doc.raw))), docs[at + 1]?.raw)
     const taken = new Set(docs.map((doc) => slugOf(doc.file)))
     let unique = `${slugOf(file)}-copy`
     for (let n = 2; taken.has(unique); n++) unique = `${slugOf(file)}-copy-${n}`
@@ -420,16 +421,47 @@ function temp(index: number): string {
 }
 
 /** A copy gets its own id so two sheets never answer to the same anchor. */
-function duplicateDoc(raw: string, taken: Set<string>): string {
+export function duplicateDoc(raw: string, taken: Set<string>, nextRaw?: string): string {
   const page = parsePage(raw)
+  const next = nextRaw === undefined ? undefined : parsePage(nextRaw)
   let id = `${page.id}-copy`
   for (let n = 2; taken.has(id); n++) id = `${page.id}-copy-${n}`
-  const idLine = /^([ \t]*id:[ \t]*)(.*?)([ \t]*)(\r?)$/m.exec(raw)
-  if (!idLine || idLine.index === undefined) throw new Error('That sheet has no id line to copy.')
-  const lineStart = idLine.index
-  const valueStart = lineStart + idLine[1].length
-  const valueEnd = lineStart + idLine[0].length - idLine[3].length - idLine[4].length
-  return `${raw.slice(0, valueStart)}${id}${raw.slice(valueEnd)}`
+  let copy = replaceFrontmatterField(raw, 'id', id, true)
+  const neighbours = (ground: Ground) => [
+    page,
+    { id, ground, continues: page.continues },
+    ...(next ? [next] : []),
+  ]
+  if (neighbourError(neighbours(page.ground)) !== null) {
+    const ground = GROUNDS.map((g) => g.value as Ground).find(
+      (candidate) => candidate !== page.ground && candidate !== next?.ground && neighbourError(neighbours(candidate)) === null,
+    )
+    if (ground) {
+      const ink: InkName = ground === 'red' || ground === 'blue' || ground === 'ink' ? 'cream' : 'ink'
+      copy = replaceFrontmatterField(copy, 'ground', ground, false)
+      copy = replaceFrontmatterField(copy, 'ink', ink, false)
+    }
+  }
+  return copy
+}
+
+function replaceFrontmatterField(raw: string, key: string, value: string, required: boolean): string {
+  const opener = raw.startsWith('---\r\n') ? 5 : raw.startsWith('---\n') ? 4 : -1
+  if (opener < 0) throw new Error('That sheet is missing front matter.')
+  const closeMatch = /\r?\n---(?:\r?\n|$)/.exec(raw.slice(opener))
+  if (!closeMatch || closeMatch.index === undefined) throw new Error('That sheet has unclosed front matter.')
+  const headEnd = opener + closeMatch.index
+  const head = raw.slice(opener, headEnd)
+  const match = new RegExp(`^([ \\t]*${key}:[ \\t]*)(.*?)([ \\t]*)(\\r?)$`, 'm').exec(head)
+  if (!match || match.index === undefined) {
+    if (required) throw new Error(`That sheet has no ${key} line to copy.`)
+    const eol = raw.startsWith('---\r\n') ? '\r\n' : '\n'
+    return `${raw.slice(0, headEnd)}${eol}${key}: ${value}${raw.slice(headEnd)}`
+  }
+  const lineStart = opener + match.index
+  const valueStart = lineStart + match[1]!.length
+  const valueEnd = lineStart + match[0].length - match[3]!.length - match[4]!.length
+  return `${raw.slice(0, valueStart)}${value}${raw.slice(valueEnd)}`
 }
 
 function idOf(raw: string): string {
@@ -476,6 +508,64 @@ function typeOf(name: string): string {
   if (name.endsWith('.mp3')) return 'audio/mpeg'
   if (name.endsWith('.wav')) return 'audio/wav'
   return 'audio/ogg'
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+function isLoopbackHost(host: string): boolean {
+  if (!host || host.endsWith(':') || /[\s/@?#\\]/.test(host)) return false
+  try {
+    const url = new URL(`http://${host}`)
+    return (
+      url.username === '' &&
+      url.password === '' &&
+      url.pathname === '/' &&
+      url.search === '' &&
+      url.hash === '' &&
+      LOOPBACK_HOSTS.has(url.hostname)
+    )
+  } catch {
+    return false
+  }
+}
+
+function isLoopbackOrigin(origin: string): boolean {
+  if (!origin || /[\s?#\\]/.test(origin)) return false
+  try {
+    const url = new URL(origin)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+    const authority = origin.slice(url.protocol.length + 2)
+    if (!authority || authority.includes('/')) return false
+    return (
+      url.username === '' &&
+      url.password === '' &&
+      url.pathname === '/' &&
+      url.search === '' &&
+      url.hash === '' &&
+      LOOPBACK_HOSTS.has(url.hostname)
+    )
+  } catch {
+    return false
+  }
+}
+
+export function isAllowedPressRequest(req: Pick<IncomingMessage, 'method' | 'headers'>): boolean {
+  const host = req.headers.host
+  if (typeof host !== 'string' || !isLoopbackHost(host)) return false
+
+  if (req.headers.origin !== undefined) {
+    const origin = req.headers.origin
+    if (typeof origin !== 'string' || !isLoopbackOrigin(origin)) return false
+  }
+
+  if ((req.method ?? '').toUpperCase() === 'POST') {
+    const contentType = req.headers['content-type']
+    if (typeof contentType !== 'string') return false
+    const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase()
+    if (mediaType !== 'application/json') return false
+  }
+
+  return true
 }
 
 function isLoopback(req: IncomingMessage): boolean {

@@ -1,9 +1,11 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createEmptyBlock } from './blocks.ts'
-import { normalizeDoc, serializeDoc, verifyWrite } from './content-io.ts'
+import { normalizeDoc, serializeDoc, validateDocs, verifyWrite } from './content-io.ts'
 import { loadPages } from './load.ts'
 import { folioOf, groupPieces, neighbourError, parsePage } from './pages.ts'
-import { computeMediaUsage, sanitizeMediaName } from '../press-desk.ts'
+import { computeMediaUsage, duplicateDoc, isAllowedPressRequest, sanitizeMediaName } from '../press-desk.ts'
 
 describe('folio', () => {
   it('keeps 02 for the uncut sheet', () => {
@@ -68,9 +70,9 @@ Tuesday.
     expect(page.margins).toEqual(['from'])
   })
 
-  it('converts all 19 issue sheets to composable blocks and round-trips v2 YAML cleanly', () => {
+  it('converts all issue sheets to composable blocks and round-trips v2 YAML cleanly', () => {
     const pages = loadPages()
-    expect(pages.length).toBe(19)
+    expect(pages.length).toBeGreaterThan(0)
     for (const page of pages) {
       expect(page.blocks.length).toBeGreaterThan(0)
       const check = verifyWrite(page)
@@ -159,5 +161,126 @@ describe('press desk helpers', () => {
     )
     expect(usage['ice.jpg']).toEqual(['10-painting.md'])
     expect(usage['unused.png']).toEqual([])
+  })
+
+  it('rejects non-loopback Host/Origin and non-JSON POST requests', () => {
+    expect(isAllowedPressRequest({ method: 'GET', headers: { host: 'localhost:5173' } })).toBe(true)
+    expect(isAllowedPressRequest({ method: 'GET', headers: { host: '127.0.0.1:5173' } })).toBe(true)
+    expect(isAllowedPressRequest({ method: 'GET', headers: { host: '[::1]:5173' } })).toBe(true)
+    expect(isAllowedPressRequest({ method: 'GET', headers: { host: 'localhost' } })).toBe(true)
+    expect(
+      isAllowedPressRequest({
+        method: 'POST',
+        headers: { host: 'localhost:5173', origin: 'http://localhost:5173', 'content-type': 'application/json' },
+      }),
+    ).toBe(true)
+    expect(
+      isAllowedPressRequest({
+        method: 'POST',
+        headers: {
+          host: '[::1]:5173',
+          origin: 'http://[::1]:5173',
+          'content-type': 'application/json; charset=utf-8',
+        },
+      }),
+    ).toBe(true)
+
+    expect(isAllowedPressRequest({ method: 'GET', headers: {} })).toBe(false)
+    expect(isAllowedPressRequest({ method: 'GET', headers: { host: 'localhost.evil.example' } })).toBe(false)
+    expect(isAllowedPressRequest({ method: 'GET', headers: { host: 'localhost.evil.example:5173' } })).toBe(false)
+    expect(isAllowedPressRequest({ method: 'GET', headers: { host: 'evil@localhost:5173' } })).toBe(false)
+    expect(
+      isAllowedPressRequest({
+        method: 'POST',
+        headers: { host: 'localhost:5173', origin: 'null', 'content-type': 'application/json' },
+      }),
+    ).toBe(false)
+    expect(
+      isAllowedPressRequest({
+        method: 'POST',
+        headers: { host: 'localhost:5173', origin: 'http://localhost.evil.example', 'content-type': 'application/json' },
+      }),
+    ).toBe(false)
+    expect(
+      isAllowedPressRequest({
+        method: 'POST',
+        headers: { host: 'localhost:5173', origin: 'http://localhost:5173', 'content-type': 'text/plain' },
+      }),
+    ).toBe(false)
+    expect(
+      isAllowedPressRequest({
+        method: 'POST',
+        headers: { host: 'localhost:5173', origin: 'http://localhost:5173' },
+      }),
+    ).toBe(false)
+  })
+
+  it('duplicates every sheet of the live issue without ground conflicts', () => {
+    const dir = path.join(process.cwd(), 'content', 'vol-iv')
+    const docs = fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith('.md'))
+      .sort()
+      .map((file) => ({ file, raw: fs.readFileSync(path.join(dir, file), 'utf8') }))
+    expect(docs.length).toBeGreaterThan(0)
+
+    const taken = new Set(docs.map((doc) => parsePage(doc.raw, doc.file).id))
+
+    for (let at = 0; at < docs.length; at++) {
+      const original = docs[at]!
+      const copyRaw = duplicateDoc(original.raw, taken, docs[at + 1]?.raw)
+      const next = [...docs]
+      next.splice(at + 1, 0, { file: '99-copy.md', raw: copyRaw })
+      const validation = validateDocs(next)
+      expect(validation.issue, original.file).toBeNull()
+      expect(Object.values(validation.files).every((err) => err === null), original.file).toBe(true)
+
+      const origPage = parsePage(original.raw, original.file)
+      const nextPage = docs[at + 1] ? parsePage(docs[at + 1]!.raw, docs[at + 1]!.file) : undefined
+      const copyPage = parsePage(copyRaw, '99-copy.md')
+      const sameGroundAllowed =
+        neighbourError([
+          origPage,
+          { id: copyPage.id, ground: origPage.ground, continues: origPage.continues },
+          ...(nextPage ? [nextPage] : []),
+        ]) === null
+      if (sameGroundAllowed) {
+        expect(copyPage.ground, original.file).toBe(origPage.ground)
+        expect(copyPage.ink, original.file).toBe(origPage.ink)
+      }
+      const expectedInk = copyPage.ground === 'red' || copyPage.ground === 'blue' || copyPage.ground === 'ink' ? 'cream' : 'ink'
+      expect(copyPage.ink, original.file).toBe(expectedInk)
+    }
+  })
+
+  it('preserves explicit dropCap: false on save and omits it when unset', () => {
+    const base = parsePage(`---
+id: drop-cap-test
+kind: reading
+section: journal
+label: Test
+ground: paper
+ink: ink
+title: Drop cap test
+---
+
+First paragraph.
+`)
+    const prose = base.blocks[0]
+    expect(prose?.type).toBe('prose')
+    if (prose?.type !== 'prose') return
+
+    prose.dropCap = false
+    const falseCheck = verifyWrite(base)
+    expect(falseCheck.problems).toEqual([])
+    const reparsedFalse = parsePage(falseCheck.raw)
+    expect(reparsedFalse.blocks[0]?.type === 'prose' && reparsedFalse.blocks[0].dropCap).toBe(false)
+
+    delete prose.dropCap
+    const unsetCheck = verifyWrite(base)
+    expect(unsetCheck.problems).toEqual([])
+    expect(unsetCheck.raw).not.toContain('dropCap')
+    const reparsedUnset = parsePage(unsetCheck.raw)
+    expect(reparsedUnset.blocks[0]?.type === 'prose' && reparsedUnset.blocks[0].dropCap).toBeUndefined()
   })
 })

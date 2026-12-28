@@ -82,7 +82,7 @@ function normalizeLeaf(block: LeafBlock): LeafBlock {
         ...(block.conthead ? { conthead: oneLine(block.conthead) } : {}),
         paragraphs: block.paragraphs.map(oneLine).filter(Boolean),
         margins: block.margins.map(oneLine).filter(Boolean),
-        ...(block.dropCap ? { dropCap: true } : {}),
+        ...(typeof block.dropCap === 'boolean' ? { dropCap: block.dropCap } : {}),
         ...(block.endMark ? { endMark: true } : {}),
       }
     case 'ranked-list':
